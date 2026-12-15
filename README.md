@@ -68,6 +68,10 @@ Para probar el checado en la computadora, abra las herramientas de desarrollo de
 
 Para empezar con su propia empresa, borre la carpeta `data/` (o no ejecute `npm run demo`): al abrir el sistema verá la pantalla de configuración inicial.
 
+### Demostración pública
+
+Con la variable `MODO_DEMO=true` el sistema se vuelve una demostración abierta: crea la empresa de ejemplo al arrancar, la reinicia cada día a las 04:00 (hora del centro de México; se cambia con `DEMO_REINICIO`), va agregando en vivo las entradas y salidas del día y muestra en la pantalla de ingreso botones para entrar con un clic. Para que ningún visitante deje fuera a los demás, no se pueden cambiar contraseñas, bloquear cuentas, editar ni dar de baja las cuentas de ejemplo, ni cambiar el nombre, los documentos o el logotipo de la empresa. **Nunca la active en una empresa real: borra todos los datos cada día.**
+
 ## Instalación para uso real
 
 El GPS de los celulares **solo funciona con HTTPS**. La forma más sencilla es con Docker, que incluye Caddy para obtener el certificado automáticamente. No necesita descargar el código ni comprar un dominio para empezar, solo un archivo:
@@ -91,7 +95,7 @@ Vea la guía completa en [docs/INSTALACION.md](docs/INSTALACION.md): requisitos 
 | Comando | Para qué sirve |
 |---|---|
 | `npm start` | Inicia el sistema |
-| `npm run demo` | Carga datos de demostración (`-- --reiniciar` borra la base actual) |
+| `npm run demo` | Carga datos de demostración (`-- --reiniciar` borra la base actual). Para una demostración pública que se reinicia sola, vea `MODO_DEMO` |
 | `npm run crear-admin -- <numero> "<Nombre>"` | Crea o recupera una cuenta de administrador desde el servidor |
 | `npm run respaldo` | Crea un respaldo inmediato en `data/respaldos/` |
 | `npm run verificar` | Comprueba que ningún registro haya sido alterado (también acepta la ruta de un respaldo) |

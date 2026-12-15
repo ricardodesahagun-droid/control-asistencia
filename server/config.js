@@ -30,6 +30,10 @@ export const config = {
   bloqueoMin: num(process.env.BLOQUEO_MIN, 15),
   respaldosConservar: num(process.env.RESPALDOS_CONSERVAR, 30),
   respaldoHora: process.env.RESPALDO_HORA || '03:00',
+  // Demostración pública: datos ficticios que se reinician cada día y candados contra el mal uso (server/demo.js)
+  modoDemo: process.env.MODO_DEMO === 'true',
+  demoReinicio: process.env.DEMO_REINICIO || '04:00',
+  demoProyectoUrl: process.env.DEMO_PROYECTO_URL || 'https://github.com/ricardodesahagun-droid/control-asistencia',
 };
 
 fs.mkdirSync(config.dataDir, { recursive: true });

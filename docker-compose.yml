@@ -18,6 +18,8 @@ services:
       TZ: ${TZ:-America/Mexico_City}
       RESPALDO_HORA: ${RESPALDO_HORA:-03:00}
       RESPALDOS_CONSERVAR: ${RESPALDOS_CONSERVAR:-30}
+      # Solo para una demostración pública con datos ficticios que se reinician cada día. Nunca en una empresa real.
+      MODO_DEMO: ${MODO_DEMO:-false}
     volumes:
       - datos:/app/data   # base de datos y respaldos
     expose:

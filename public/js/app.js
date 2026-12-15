@@ -16,7 +16,7 @@ import * as reportes from './views/reportes.js';
 import * as bitacora from './views/bitacora.js';
 import * as configuracion from './views/configuracion.js';
 
-export const estado = { usuario: null, empresa: null, documentosPendientes: [] };
+export const estado = { usuario: null, empresa: null, documentosPendientes: [], demo: null };
 
 const STAFF = ['admin', 'rrhh', 'supervisor'];
 const RUTAS = {
@@ -54,6 +54,7 @@ export async function cargarSesion() {
   estado.usuario = yo.usuario;
   estado.empresa = yo.empresa;
   estado.documentosPendientes = yo.documentosPendientes;
+  estado.demo = yo.demo;
   fijarCsrf(yo.csrf);
   aplicarMarca();
 }
@@ -70,6 +71,7 @@ async function arrancar() {
     const s = await api('/setup/estado');
     if (s.necesitaSetup) return setup.mostrar($('#app'), async () => { await cargarSesion(); enrutar(); });
     estado.empresa = s.empresa;
+    estado.demo = s.demo;
     aplicarMarca();
   } catch (e) {
     return montar($('#app'), html`<div class="pantalla-centro"><p>${e.message}</p></div>`);
@@ -84,7 +86,7 @@ async function arrancar() {
 
 export function mostrarLogin() {
   estado.usuario = null;
-  login.mostrar($('#app'), estado.empresa, async () => { await cargarSesion(); history.replaceState(null, '', '#/'); enrutar(); });
+  login.mostrar($('#app'), estado.empresa, estado.demo, async () => { await cargarSesion(); history.replaceState(null, '', '#/'); enrutar(); });
 }
 
 alSesionExpirada(() => {
@@ -124,6 +126,9 @@ function construirMarco() {
         </aside>
         <div class="velo" data-accion="cerrar-menu"></div>` : ''}
       <div class="principal">
+        ${estado.demo ? html`
+          <p class="franja-demo" role="note"><b>Demostración</b> con datos ficticios: se reinicia cada día a las ${estado.demo.reinicio} (hora del centro de México). No registre información real.
+            <a href="${estado.demo.proyecto}" target="_blank" rel="noopener">Instálelo gratis en su empresa →</a></p>` : ''}
         <header class="barra">
           ${esStaff() ? html`<button class="btn-icono solo-movil" data-accion="abrir-menu" aria-label="Menú">${ico('menu')}</button>` : html`
             <div class="barra-marca">${e.logo ? html`<img src="${e.logo}" alt="">` : html`<span class="sello">${(e.nombre || '?').slice(0, 1)}</span>`}<b>${e.nombre}</b></div>`}

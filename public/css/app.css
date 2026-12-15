@@ -148,6 +148,30 @@ legend { font-weight: 650; font-size: 1rem; padding: 0; margin-bottom: .6rem; }
 .acceso-marca img { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 10px; padding: 4px; }
 .acceso .formulario { background: var(--superficie); padding: 1.75rem; border-radius: 14px; box-shadow: 0 20px 50px rgba(23, 33, 43, .18); }
 .acceso fieldset { border-top: 1px solid var(--linea-suave); padding-top: 1rem; }
+
+/* Demostración pública: cuentas de un clic y franja de aviso */
+.demo-acceso h1 { margin: 0; }
+.demo-cuentas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .6rem; }
+.demo-cuenta {
+  font: inherit; text-align: left; cursor: pointer; display: grid; gap: .15rem; padding: .8rem .9rem;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--linea); border-left: 4px solid var(--marca);
+  border-radius: var(--radio-chico); transition: border-color .15s, background .15s, transform .1s;
+}
+.demo-cuenta:hover:not(:disabled) { background: #f6f8fa; border-color: #b9c3cd; border-left-color: var(--marca); }
+.demo-cuenta:active:not(:disabled) { transform: translateY(1px); }
+.demo-cuenta:focus-visible { outline: 3px solid var(--azul-f); outline-offset: 1px; }
+.demo-cuenta:disabled { opacity: .6; cursor: progress; }
+.demo-cuenta b { font-size: .95rem; }
+.demo-cuenta small { color: var(--tenue); font-size: .8rem; }
+.demo-cuenta.cargando-cuenta b::after { content: ' …'; }
+.demo-manual { border-top: 1px solid var(--linea-suave); padding-top: .9rem; }
+.demo-manual summary { cursor: pointer; font-size: .9rem; font-weight: 600; color: var(--azul); }
+.demo-manual .formulario { padding: 1rem 0 0; box-shadow: none; border-radius: 0; }
+.franja-demo {
+  margin: 0; padding: .5rem 1.5rem; font-size: .85rem; line-height: 1.4;
+  background: var(--ambar-f); color: #4a3500; border-bottom: 1px solid #ecd9a6;
+}
+.franja-demo a { color: inherit; font-weight: 600; white-space: nowrap; }
 .sello {
   display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px;
   background: var(--marca); color: #fff; font-weight: 700; font-size: 1.05rem; flex: none;

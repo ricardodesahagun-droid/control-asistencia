@@ -10,6 +10,7 @@ import { esFecha, localAUtc, sumarDias, partesLocales } from '../services/tiempo
 import { empresa } from './auth.js';
 import { crearRespaldo } from '../respaldo.js';
 import { normalizarModalidades, borrarSelfiesVencidas } from './identidad.js';
+import { modoDemo } from '../demo.js';
 
 const r = Router();
 
@@ -45,6 +46,18 @@ r.put('/empresa', requiere('admin'), (req, res) => {
     if (b.logo && b.logo.length > 400000) falla(400, 'El logo es demasiado grande (máx. 300 KB).');
     d.logo = b.logo || null;
   } else d.logo = antes.logo;
+  // Demostración pública: se pueden probar las reglas (tolerancia, geocerca, verificación de identidad...),
+  // pero no los textos que todos los visitantes ven (nombre, documentos legales, logotipo).
+  if (modoDemo()) {
+    const fijos = { nombre: 'el nombre', rfc: 'el RFC', domicilio: 'el domicilio', etiqueta_centro: 'la etiqueta de los centros',
+      aviso_privacidad: 'el aviso de privacidad', acuerdo_registro: 'el acuerdo de registro', logo: 'el logotipo' };
+    const igual = (a, b) => String(a ?? '').replace(/\r\n/g, '\n').trim() === String(b ?? '').replace(/\r\n/g, '\n').trim();
+    const cambiados = Object.keys(fijos).filter((k) => !igual(d[k], antes[k]));
+    if (cambiados.length) {
+      falla(403, `En la demostración pública no se puede cambiar ${cambiados.map((k) => fijos[k]).join(', ')} de la empresa; las reglas de registro sí. Deshaga esos cambios para guardar.`);
+    }
+    for (const k of Object.keys(fijos)) d[k] = antes[k]; // sin cambios de espacios que abran una nueva versión de los documentos
+  }
   const docsCambiaron = d.aviso_privacidad !== antes.aviso_privacidad || d.acuerdo_registro !== antes.acuerdo_registro;
   transaccion(db, () => {
     db.prepare(`UPDATE empresa SET nombre=:nombre, rfc=:rfc, domicilio=:domicilio, industria=:industria, zona_horaria=:zona_horaria,

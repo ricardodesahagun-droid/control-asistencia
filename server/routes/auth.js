@@ -8,6 +8,7 @@ import { crearSesion, cerrarSesion, cerrarSesionesDe, requiere, limitarIntentos 
 import { texto, falla, ipDe } from '../http.js';
 import { AVISO_PRIVACIDAD, ACUERDO_REGISTRO, rellenar } from '../plantillas.js';
 import { codigoValido } from '../codigo-instalacion.js';
+import { infoDemo, candado, modoDemo } from '../demo.js';
 
 const r = Router();
 
@@ -30,7 +31,7 @@ const empresaPublica = (e) => e && ({
 // ---------- Configuración inicial (solo cuando no hay usuarios) ----------
 r.get('/setup/estado', (req, res) => {
   const n = bd().prepare('SELECT COUNT(*) AS n FROM empleados').get().n;
-  res.json({ necesitaSetup: n === 0, empresa: empresaPublica(empresa()) });
+  res.json({ necesitaSetup: n === 0, empresa: empresaPublica(empresa()), demo: infoDemo() });
 });
 
 r.post('/setup', limitarIntentos({ max: 10 }), (req, res) => {
@@ -83,7 +84,9 @@ r.post('/auth/login', limitarIntentos({ max: 20 }), (req, res) => {
   }
   const ok = verificarPassword(password, emp.password_hash);
   if (!ok || !emp.activo) {
-    if (!ok) {
+    // En la demostración pública no se bloquean cuentas: cualquiera podría dejar fuera a los demás visitantes.
+    // El límite de intentos por IP sigue activo.
+    if (!ok && !modoDemo()) {
       const n = emp.intentos_fallidos + 1;
       const bloquear = n >= config.intentosMaximos;
       db.prepare('UPDATE empleados SET intentos_fallidos = ?, bloqueado_hasta = ? WHERE id = ?').run(
@@ -114,12 +117,14 @@ r.get('/auth/yo', (req, res) => {
     csrf: req.sesion.csrf,
     empresa: empresaPublica(empresa()),
     documentosPendientes: documentosPendientes(u.id),
+    demo: infoDemo(),
   });
 });
 
 r.post('/auth/cambiar-password', requiere(), limitarIntentos({ max: 20 }), (req, res) => {
   const db = bd();
   const emp = db.prepare('SELECT * FROM empleados WHERE id = ?').get(req.usuario.id);
+  if (!emp.debe_cambiar_pw) candado('En la demostración pública no se cambian contraseñas: todos los visitantes usan las mismas cuentas.');
   // Si el sistema exige el cambio (primer ingreso o contraseña restablecida), la persona acaba de entrar con la
   // contraseña temporal: no se le pide de nuevo. En un cambio voluntario sí, por si alguien toma un celular desbloqueado.
   if (!emp.debe_cambiar_pw && !verificarPassword(String(req.body?.actual || ''), emp.password_hash)) falla(400, 'La contraseña actual es incorrecta.');

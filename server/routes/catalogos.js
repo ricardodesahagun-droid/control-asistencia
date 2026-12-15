@@ -5,6 +5,7 @@ import { hashPassword, validarPassword, registrarBitacora } from '../seguridad.j
 import { texto, numero, opcion, booleano, falla, ipDe } from '../http.js';
 import { esFecha, esHora } from '../services/tiempo.js';
 import { MODALIDADES } from '../services/geocerca.js';
+import { candadoCuenta } from '../demo.js';
 
 const r = Router();
 const ROLES = ['admin', 'rrhh', 'supervisor', 'empleado'];
@@ -95,6 +96,7 @@ r.put('/empleados/:id', requiere('admin', 'rrhh'), (req, res) => {
   const id = numero(req.params.id, { entero: true, requerido: true });
   const antes = db.prepare('SELECT * FROM empleados WHERE id = ?').get(id);
   if (!antes) falla(404, 'Empleado no encontrado.');
+  candadoCuenta(id);
   if (['admin', 'rrhh'].includes(antes.rol) && req.usuario.rol !== 'admin') falla(403, 'Solo un administrador puede editar a este usuario.');
   const { datos, centros } = leerEmpleado(req.body || {}, req.usuario, false);
   if (id === req.usuario.id && datos.rol !== antes.rol) falla(400, 'No puede cambiar su propio rol.');
@@ -120,6 +122,7 @@ r.post('/empleados/:id/estatus', requiere('admin', 'rrhh'), (req, res) => {
   if (id === req.usuario.id) falla(400, 'No puede cambiar su propio estatus.');
   const emp = db.prepare('SELECT * FROM empleados WHERE id = ?').get(id);
   if (!emp) falla(404, 'Empleado no encontrado.');
+  candadoCuenta(id);
   if (['admin', 'rrhh'].includes(emp.rol) && req.usuario.rol !== 'admin') falla(403, 'Solo un administrador puede hacerlo.');
   transaccion(db, () => {
     db.prepare('UPDATE empleados SET activo = ? WHERE id = ?').run(activo, id);
@@ -134,6 +137,7 @@ r.post('/empleados/:id/restablecer-password', requiere('admin', 'rrhh'), (req, r
   const id = numero(req.params.id, { entero: true, requerido: true });
   const emp = db.prepare('SELECT * FROM empleados WHERE id = ?').get(id);
   if (!emp) falla(404, 'Empleado no encontrado.');
+  candadoCuenta(id);
   if (['admin', 'rrhh'].includes(emp.rol) && req.usuario.rol !== 'admin') falla(403, 'Solo un administrador puede hacerlo.');
   const err = validarPassword(req.body?.password);
   if (err) falla(400, err);
