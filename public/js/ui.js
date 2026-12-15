@@ -65,13 +65,13 @@ export function aviso(mensaje, tipo = 'ok', ms = 4200) {
 }
 
 // ---------- Diálogo modal ----------
-export function dialogo({ titulo, cuerpo, acciones: botones = [], ancho = '' }) {
+export function dialogo({ titulo, cuerpo, acciones: botones = [], ancho = '', alerta = false }) {
   return new Promise((resolver) => {
     const d = document.createElement('dialog');
-    d.className = `dialogo ${ancho}`;
+    d.className = `dialogo ${ancho}${alerta ? ' dialogo-alerta' : ''}`;
     montar(d, html`
       <form method="dialog" class="dialogo-form" novalidate>
-        <header class="dialogo-cab"><h2>${titulo}</h2>
+        <header class="dialogo-cab"><h2>${alerta ? raw(icono('alerta')) : ''}${titulo}</h2>
           <button type="button" class="btn-icono" data-cerrar aria-label="Cerrar">${raw(icono('x'))}</button></header>
         <div class="dialogo-cuerpo">${cuerpo}</div>
         <footer class="dialogo-pie">${botones.map((b) => html`
@@ -103,8 +103,8 @@ export function dialogo({ titulo, cuerpo, acciones: botones = [], ancho = '' }) 
   });
 }
 
-export async function confirmar(titulo, mensaje, textoOk = 'Confirmar', clase = 'primario') {
-  const r = await dialogo({ titulo, cuerpo: html`<p>${mensaje}</p>`, acciones: [
+export async function confirmar(titulo, mensaje, textoOk = 'Confirmar', clase = 'primario', { alerta = false } = {}) {
+  const r = await dialogo({ titulo, alerta, cuerpo: html`<p>${mensaje}</p>`, acciones: [
     { texto: 'Cancelar', valor: 'null', clase: 'secundario' }, { texto: textoOk, valor: 'ok', clase, enviar: true }] });
   return r?.boton === 'ok';
 }

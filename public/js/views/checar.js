@@ -169,6 +169,19 @@ export async function mostrar(raiz, { estado }) {
     if (enviando) return;
     const g = evaluarGeo();
     if (!pos || Date.now() - pos.t > 60000) { aviso('Esperando una ubicación actualizada…', 'info'); return; }
+    // Dos entradas (o dos salidas) seguidas casi siempre son un error: se avisa antes de enviar nada.
+    const u = info.ultima;
+    if (u && u.tipo === tipo) {
+      const otro = tipo === 'entrada' ? 'salida' : 'entrada';
+      const ok = await confirmar(
+        tipo === 'entrada' ? 'Ya tiene una entrada sin salida' : 'Ya registró su salida',
+        `Su último registro fue una ${tipo} el ${fechaCorta(u.fecha)} a las ${u.hora}. `
+          + (tipo === 'entrada'
+            ? 'Si registra otra entrada, la anterior quedará como "omisión de salida" y tendrá que pedir la corrección.'
+            : 'Si registra otra salida, esta quedará sin entrada y tendrá que pedir la corrección.'),
+        `Registrar ${tipo} de todos modos`, 'peligro', { alerta: true });
+      if (!ok) { tipo = otro; pintarContexto(); return; }
+    }
     if (g.estado === 'fuera' && !info.exigir_geocerca) {
       const ok = await confirmar('Registro fuera de zona', `Está a ${g.d} m de ${g.c.nombre}. El registro se guardará marcado como fuera de zona y su supervisor lo verá. ¿Desea registrar su ${tipo}?`, `Registrar ${tipo}`, 'ambar');
       if (!ok) return;

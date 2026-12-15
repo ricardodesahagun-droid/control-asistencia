@@ -52,14 +52,15 @@ export function emparejar(checadas) {
   let abierta = null;
   for (const c of checadas) {
     if (c.tipo === 'entrada') {
-      if (abierta) jornadas.push(abierta);
+      // Una entrada nueva cierra la anterior que quedó sin salida: esa jornada ya no está en curso.
+      if (abierta) jornadas.push({ ...abierta, sinSalida: true });
       abierta = { entrada: c, salida: null };
     } else if (abierta && new Date(c.efectiva) - new Date(abierta.entrada.efectiva) <= 26 * H) {
       abierta.salida = c;
       jornadas.push(abierta);
       abierta = null;
     } else {
-      if (abierta) { jornadas.push(abierta); abierta = null; }
+      if (abierta) { jornadas.push({ ...abierta, sinSalida: true }); abierta = null; }
       jornadas.push({ entrada: null, salida: c });
     }
   }
@@ -175,7 +176,7 @@ function construirFila({ emp, fecha, turno, inicio, fin, j, justificacion, tz, t
   if (j && !j.entrada) inc.push('omision_entrada');
   if (j && j.entrada && !j.salida) {
     const limite = fin ? fin.getTime() + GRACIA_SALIDA : new Date(entrada.utc).getTime() + limiteMin * 60000;
-    if (ahora.getTime() > limite) inc.push('omision_salida');
+    if (j.sinSalida || ahora.getTime() > limite) inc.push('omision_salida');
     else estado = 'en_curso';
   }
   if ((entrada && entrada.dentro_geocerca === 0) || (salida && salida.dentro_geocerca === 0)) inc.push('fuera_geocerca');

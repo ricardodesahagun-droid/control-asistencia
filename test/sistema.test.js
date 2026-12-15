@@ -95,6 +95,14 @@ test('emparejado de un turno nocturno', () => {
   assert.equal(j[1].entrada, null, 'salida sin entrada');
 });
 
+test('dos entradas seguidas: la primera queda sin salida, no en curso', () => {
+  const c = (id, tipo, t) => ({ id, tipo, efectiva: t });
+  const j = emparejar([c(1, 'entrada', '2026-12-15T15:00:00Z'), c(2, 'entrada', '2026-12-15T16:00:00Z')]);
+  assert.equal(j.length, 2);
+  assert.equal(j[0].sinSalida, true);
+  assert.equal(j[1].sinSalida, undefined, 'la segunda sí puede seguir en curso');
+});
+
 // ---------------- Flujo completo ----------------
 const admin = cliente();
 const guardia = cliente();

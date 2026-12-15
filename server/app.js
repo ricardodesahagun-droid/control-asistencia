@@ -36,7 +36,8 @@ export function crearApp() {
     },
     strictTransportSecurity: config.cookieSegura ? { maxAge: 31536000, includeSubDomains: true } : false,
     crossOriginEmbedderPolicy: false,
-    referrerPolicy: { policy: 'same-origin' },
+    // Los mosaicos de OpenStreetMap exigen saber desde qué sitio se piden (solo se envía el dominio, nunca la ruta).
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   }));
   app.use((req, res, next) => {
     res.set('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=(), payment=(), usb=()');
