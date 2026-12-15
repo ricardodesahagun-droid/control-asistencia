@@ -20,8 +20,9 @@ r.get('/empleados', requiere('admin', 'rrhh', 'supervisor'), (req, res) => {
     SELECT e.*, c.nombre AS centro_nombre, t.nombre AS turno_nombre,
       (SELECT group_concat(centro_id) FROM supervisor_centros WHERE supervisor_id = e.id) AS centros_supervisa,
       (SELECT COUNT(DISTINCT documento) FROM consentimientos k WHERE k.empleado_id = e.id
-         AND k.version = (SELECT version_documentos FROM empresa WHERE id = 1)) AS documentos_aceptados
-    FROM empleados e LEFT JOIN centros c ON c.id = e.centro_id LEFT JOIN turnos t ON t.id = e.turno_id
+         AND k.version = (SELECT version_documentos FROM empresa WHERE id = 1)) AS documentos_aceptados,
+      l.creada_en AS llave_creada_en, l.dispositivo AS llave_dispositivo, l.ultimo_uso AS llave_ultimo_uso
+    FROM empleados e LEFT JOIN llaves l ON l.empleado_id = e.id LEFT JOIN centros c ON c.id = e.centro_id LEFT JOIN turnos t ON t.id = e.turno_id
     WHERE ${f.sql} ORDER BY e.activo DESC, e.nombre`).all(...f.params);
   const veDomicilio = ['admin', 'rrhh'].includes(req.usuario.rol);
   res.json(filas.map((e) => ({

@@ -124,7 +124,8 @@ r.get('/reportes/checadas', requiere(...STAFF), (req, res) => {
   const ini = localAUtc(desde, '00:00', e.zona_horaria).toISOString();
   const fin = localAUtc(sumarDias(hasta, 1), '00:00', e.zona_horaria).toISOString();
   const filas = bd().prepare(`SELECT c.*, e.numero, e.nombre, COALESCE(ce.nombre, CASE c.lugar WHEN 'ruta' THEN 'En ruta' WHEN 'domicilio' THEN 'Home office' END) AS centro, rp.nombre AS registrado_por_nombre,
-      (SELECT estatus || ':' || tipo FROM correcciones r WHERE r.checada_id = c.id AND r.estatus = 'aprobada' ORDER BY r.resuelto_en DESC LIMIT 1) AS correccion
+      (SELECT estatus || ':' || tipo FROM correcciones r WHERE r.checada_id = c.id AND r.estatus = 'aprobada' ORDER BY r.resuelto_en DESC LIMIT 1) AS correccion,
+      EXISTS (SELECT 1 FROM selfies s WHERE s.checada_id = c.id) AS tiene_selfie
     FROM checadas c JOIN empleados e ON e.id = c.empleado_id LEFT JOIN centros ce ON ce.id = c.centro_id
     LEFT JOIN empleados rp ON rp.id = c.registrado_por
     WHERE c.empleado_id IN (${empleados.map(() => '?').join(',')}) AND c.fecha_hora >= ? AND c.fecha_hora < ?
@@ -135,9 +136,10 @@ r.get('/reportes/checadas', requiere(...STAFF), (req, res) => {
     auditarExportacion(req, 'checadas', { filas: filas.length });
     return enviarCsv(res, `registros_originales_${desde}_${hasta}`,
       ['Folio', 'Fecha y hora local', 'Fecha y hora UTC', 'No. empleado', 'Nombre', 'Tipo', 'Origen', 'Lugar', 'Latitud', 'Longitud',
-        'Precisión GPS (m)', 'Distancia a la zona (m)', 'Dentro de zona', 'IP', 'Registrado por', 'Corrección aplicada', 'Hash'],
+        'Precisión GPS (m)', 'Distancia a la zona (m)', 'Dentro de zona', 'Verificación de identidad', 'SHA-256 de la fotografía', 'IP', 'Registrado por', 'Corrección aplicada', 'Hash'],
       filas.map((c) => [c.id, c.local, c.fecha_hora, c.numero, c.nombre, c.tipo, c.origen, c.centro, c.lat, c.lng, c.precision_m,
-        c.distancia_m, c.dentro_geocerca == null ? '' : c.dentro_geocerca ? 'Sí' : 'No', c.ip, c.registrado_por_nombre, c.correccion || '', c.hash]));
+        c.distancia_m, c.dentro_geocerca == null ? '' : c.dentro_geocerca ? 'Sí' : 'No',
+        { llave: 'Llave del celular', selfie: 'Fotografía', 'llave+selfie': 'Llave del celular y fotografía' }[c.verificacion] || '', c.selfie_sha256 || '', c.ip, c.registrado_por_nombre, c.correccion || '', c.hash]));
   }
   res.json({ desde, hasta, filas });
 });

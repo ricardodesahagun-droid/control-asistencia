@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { html, montar, $, ico, aviso, confirmar, fechaLarga, fechaCorta } from '../ui.js';
+import { registrarLlave, firmarRegistro, tomarSelfie, llavesDisponibles } from '../identidad.js';
 
 const R = 6371000;
 const rad = (g) => (g * Math.PI) / 180;
@@ -23,6 +24,7 @@ export async function mostrar(raiz, { estado }) {
   montar(raiz, html`
     <section class="checado">
       <div class="checado-contexto" id="contexto"></div>
+      <div id="identidad"></div>
       <div class="selector-tipo" role="radiogroup" aria-label="Tipo de registro">
         <button type="button" role="radio" data-tipo="entrada">Entrada</button>
         <button type="button" role="radio" data-tipo="salida">Salida</button>
@@ -66,6 +68,30 @@ export async function mostrar(raiz, { estado }) {
     });
     $('#accion', raiz).textContent = enviando ? 'Registrando…' : `Registrar ${tipo}`;
     dial.classList.toggle('es-salida', tipo === 'salida');
+    pintarIdentidad();
+  }
+
+  // Verificación de identidad que pide la empresa: llave del celular y/o fotografía
+  function pintarIdentidad() {
+    const ex = info.exige || {};
+    const falta = ex.llave && !info.tiene_llave;
+    montar($('#identidad', raiz), falta ? html`
+      <div class="banda-info llave-pendiente">
+        <p>${ico('llave')} Su empresa pide confirmar cada registro con la llave de su celular (huella, rostro o PIN). Regístrela una sola vez.</p>
+        ${llavesDisponibles() ? html`<button type="button" class="btn primario" data-registrar-llave>Registrar la llave de este celular</button>`
+          : html`<p class="chip ambar bloque">Este navegador no permite llaves de acceso. Abra el sistema en Chrome o Safari actualizado.</p>`}
+      </div>` : ex.llave || ex.selfie ? html`
+      <p class="identidad-nota">${ex.llave ? html`${ico('llave')} Confirmará con su huella, rostro o PIN` : ''}${ex.llave && ex.selfie ? ' y ' : ''}${ex.selfie ? html`${ex.llave ? '' : ico('camara')} se tomará una fotografía` : ''}.</p>` : '');
+    $('[data-registrar-llave]', raiz)?.addEventListener('click', async (ev) => {
+      ev.target.disabled = true;
+      try {
+        await registrarLlave();
+        aviso('Llave registrada. Desde ahora confirmará sus registros con ella.');
+        info = await api('/checar/estado');
+      } catch (e) { aviso(e.message, 'error', 7000); }
+      ev.target.disabled = false;
+      pintarContexto(); pintarGps();
+    });
   }
 
   function evaluarGeo() {
@@ -93,7 +119,7 @@ export async function mostrar(raiz, { estado }) {
     const zonaObligatoria = info.exigir_geocerca && info.modalidad !== 'ruta' && g.estado !== 'sin-centro';
     const bloqueado = (info.exigir_geocerca && (g.estado === 'error' || g.estado === 'buscando'))
       || (zonaObligatoria && (g.estado === 'fuera' || g.baja));
-    dial.disabled = enviando || g.estado === 'error' || (info.exigir_geocerca && bloqueado);
+    dial.disabled = enviando || g.estado === 'error' || (info.exigir_geocerca && bloqueado) || Boolean(info.exige?.llave && !info.tiene_llave);
     let cuerpo;
     if (g.estado === 'error') cuerpo = html`<p class="gps-msg rojo">${ico('alerta')}${g.texto}</p>
       <button class="btn secundario" data-reintentar>Volver a intentar</button>`;
@@ -147,10 +173,17 @@ export async function mostrar(raiz, { estado }) {
       const ok = await confirmar('Registro fuera de zona', `Está a ${g.d} m de ${g.c.nombre}. El registro se guardará marcado como fuera de zona y su supervisor lo verá. ¿Desea registrar su ${tipo}?`, `Registrar ${tipo}`, 'ambar');
       if (!ok) return;
     }
+    if (info.exige?.llave && !info.tiene_llave) { aviso('Primero registre la llave de su celular.', 'info'); return; }
+    let selfie;
+    if (info.exige?.selfie) {
+      selfie = await tomarSelfie();
+      if (!selfie) return;
+    }
     enviando = true;
     pintarContexto(); pintarGps();
     try {
-      const r = await api('/checar', { metodo: 'POST', datos: { tipo, lat: pos.lat, lng: pos.lng, precision: pos.precision } });
+      const llave = info.exige?.llave ? await firmarRegistro() : undefined;
+      const r = await api('/checar', { metodo: 'POST', datos: { tipo, lat: pos.lat, lng: pos.lng, precision: pos.precision, selfie, llave } });
       mostrarExito(r);
       info = await api('/checar/estado');
       desfase = Date.parse(info.hora_servidor) - Date.now();
@@ -175,6 +208,7 @@ export async function mostrar(raiz, { estado }) {
         <p class="confirmacion-hora">${r.hora}<small>:${r.segundos}</small></p>
         <p>${fechaLarga(r.fecha)}${dondeTxt ? html`<br>${dondeTxt}` : ''}</p>
         ${r.avisos.map((a) => html`<p class="chip ambar bloque">${a}</p>`)}
+        ${r.verificacion ? html`<p class="tenue">${r.verificacion === 'llave' ? 'Confirmado con la llave del celular' : r.verificacion === 'selfie' ? 'Con fotografía' : 'Confirmado con la llave del celular y fotografía'}</p>` : ''}
         <p class="folio">Folio ${r.id}</p>
         <button class="btn primario ancho" type="button">Listo</button>
       </div>`);

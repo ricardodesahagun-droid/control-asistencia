@@ -10,12 +10,15 @@ DATOS QUE SE RECABAN
 - Solo para personal en home office: el domicilio donde realiza el teletrabajo, que se usa únicamente para validar que el registro se hace desde ahí.
 - Ubicación geográfica (GPS) ÚNICAMENTE en el momento en que usted registra su entrada o salida. El sistema NO rastrea su ubicación en ningún otro momento.
 - Datos técnicos del registro: dirección IP y tipo de dispositivo/navegador.
-No se recaban datos biométricos.
+- Solo si la empresa lo activa para su modalidad de trabajo: una fotografía tomada con la cámara de su celular en el momento del registro. La ven únicamente Administración y Recursos Humanos, no se procesa con reconocimiento facial y se borra automáticamente al cumplirse el plazo fijado por la empresa.
+- Solo si la empresa lo activa: la llave pública de la llave de acceso de su celular. Al registrar, su celular le pide su huella, rostro o PIN; esa información nunca sale de su celular y el sistema no la recibe.
+El sistema no recaba ni almacena huellas, plantillas faciales ni otros datos biométricos.
 
 FINALIDADES
 1. Cumplir la obligación de registrar electrónicamente la jornada laboral (artículo 132, fracción XXXIV, de la Ley Federal del Trabajo) y entregar dichos registros a la autoridad laboral cuando los solicite.
 2. Verificar que el registro se realice en el lugar de trabajo acordado: el centro de trabajo asignado o, en teletrabajo, el domicilio registrado. Para personal en ruta (choferes, reparto, ventas de campo), documentar dónde inicia y termina la jornada.
 3. Administrar asistencia, incidencias, horas extraordinarias y nómina.
+4. En su caso, confirmar que quien registra la entrada o salida es el propio trabajador (llave de acceso del celular o fotografía del registro).
 
 TRANSFERENCIAS
 Sus datos podrán ser entregados a la Secretaría del Trabajo y Previsión Social, autoridades jurisdiccionales y demás autoridades competentes cuando lo requieran conforme a la ley.

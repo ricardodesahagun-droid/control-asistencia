@@ -82,24 +82,36 @@ export const requiere = (...roles) => (req, res, next) => {
   next();
 };
 
-/** Limitador simple en memoria (por IP) para el login */
-const intentosIp = new Map();
+/**
+ * Limitador simple en memoria (por IP) para el login y la configuración inicial.
+ * Solo cuentan los intentos FALLIDOS: en una oficina todos los celulares salen a internet con la misma IP,
+ * y los ingresos correctos de un turno completo no deben bloquear a nadie.
+ */
+const limitadores = [];
 export function limitarIntentos({ max = 20, ventanaMin = 15 } = {}) {
+  const intentos = new Map();
+  limitadores.push(intentos);
   return (req, res, next) => {
     const ip = ipDe(req) || 'desconocida';
     const ahora = Date.now();
-    const reg = intentosIp.get(ip);
-    if (!reg || ahora - reg.inicio > ventanaMin * 60000) intentosIp.set(ip, { inicio: ahora, n: 1 });
-    else if (++reg.n > max) {
+    let reg = intentos.get(ip);
+    if (reg && ahora - reg.inicio > ventanaMin * 60000) { intentos.delete(ip); reg = null; }
+    if (reg && reg.n >= max) {
       res.set('Retry-After', String(Math.ceil((reg.inicio + ventanaMin * 60000 - ahora) / 1000)));
       return res.status(429).json({ error: 'Demasiados intentos. Espere unos minutos e intente de nuevo.' });
     }
+    res.on('finish', () => {
+      if (res.statusCode < 400 || res.statusCode === 429) return;
+      const r = intentos.get(ip);
+      if (!r || Date.now() - r.inicio > ventanaMin * 60000) intentos.set(ip, { inicio: Date.now(), n: 1 });
+      else r.n += 1;
+    });
     next();
   };
 }
 setInterval(() => {
   const ahora = Date.now();
-  for (const [ip, r] of intentosIp) if (ahora - r.inicio > 60 * 60000) intentosIp.delete(ip);
+  for (const intentos of limitadores) for (const [ip, r] of intentos) if (ahora - r.inicio > 60 * 60000) intentos.delete(ip);
 }, 10 * 60000).unref();
 
 /**

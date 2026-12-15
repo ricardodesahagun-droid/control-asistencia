@@ -1,8 +1,13 @@
 import { api } from '../api.js';
 import { html, montar, $, aviso, confirmar } from '../ui.js';
 
+const MODALIDADES = [['presencial', 'Presencial'], ['ruta', 'En ruta'], ['remoto', 'Home office']];
+
 export async function mostrar(raiz, { recargarSesion, enrutar }) {
   const e = await api('/empresa');
+  const lista = (txt) => String(txt || '').split(',');
+  const casillas = (nombre, activas) => html`<div class="casillas-modalidad">${MODALIDADES.map(([v, t]) => html`
+    <label class="casilla"><input type="checkbox" name="${nombre}" value="${v}" ${lista(activas).includes(v) ? 'checked' : ''}> ${t}</label>`)}</div>`;
   montar(raiz, html`
     <section class="pagina estrecha">
       <form id="form-config" class="formulario" novalidate>
@@ -43,6 +48,19 @@ export async function mostrar(raiz, { recargarSesion, enrutar }) {
         </fieldset>
 
         <fieldset class="tarjeta">
+          <legend>Verificación de identidad al checar</legend>
+          <p class="nota">Opcional. Sirve para confirmar que quien registra es el trabajador y no otra persona con su contraseña. Elija para qué modalidades se pide.</p>
+          <p><b>Llave de acceso del celular</b></p>
+          ${casillas('llave_modalidades', e.llave_modalidades)}
+          <p class="nota">Cada registro se confirma con la huella, el rostro o el PIN del celular del trabajador. Esa información nunca sale del celular: el sistema solo recibe una firma. Cada trabajador registra su celular una vez, desde Mi cuenta o desde la pantalla de checar; si cambia de celular, RR. HH. quita la llave anterior en Personal.</p>
+          <p><b>Fotografía al registrar</b></p>
+          ${casillas('selfie_modalidades', e.selfie_modalidades)}
+          <p class="nota">Se toma en vivo con la cámara frontal; no se puede elegir una foto guardada. Solo la ven Administración y RR. HH., cada consulta queda en la bitácora y no se procesa con reconocimiento facial. Si la activa, agregue la fotografía a su aviso de privacidad (abajo) y revíselo con su asesor legal.</p>
+          <label>Borrar las fotografías después de (días) <input type="number" name="selfie_dias" min="1" max="365" required value="${e.selfie_dias}">
+            <small>Del registro queda siempre su huella digital (SHA-256), que permite comprobar que una foto conservada no se alteró.</small></label>
+        </fieldset>
+
+        <fieldset class="tarjeta">
           <legend>Documentos legales</legend>
           <p class="nota">Revíselos con su asesor legal. Si cambia cualquiera de los dos, todo el personal deberá aceptarlos de nuevo antes de checar. Versión vigente: ${e.version_documentos}.</p>
           <label>Aviso de privacidad <textarea name="aviso_privacidad" rows="10" required maxlength="30000">${e.aviso_privacidad}</textarea></label>
@@ -69,6 +87,8 @@ export async function mostrar(raiz, { recargarSesion, enrutar }) {
     if (!form.reportValidity()) return;
     const d = Object.fromEntries(new FormData(form));
     d.exigir_geocerca = form.exigir_geocerca.checked;
+    d.llave_modalidades = [...form.querySelectorAll('[name=llave_modalidades]:checked')].map((x) => x.value);
+    d.selfie_modalidades = [...form.querySelectorAll('[name=selfie_modalidades]:checked')].map((x) => x.value);
     if (logo !== undefined) d.logo = logo;
     const docsCambian = d.aviso_privacidad.trim() !== e.aviso_privacidad || d.acuerdo_registro.trim() !== e.acuerdo_registro;
     if (docsCambian && !(await confirmar('Documentos modificados', 'Todo el personal deberá aceptar la nueva versión antes de volver a checar. ¿Continuar?', 'Guardar'))) return;

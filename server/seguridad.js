@@ -92,8 +92,10 @@ function insertarBitacora(db, { actor, accion, entidad = null, entidadId = null,
 const camposChecada = (c) => [c.empleado_id, c.tipo, c.fecha_hora, c.origen, c.centro_id ?? null, c.lat ?? null,
   c.lng ?? null, c.precision_m ?? null, c.distancia_m ?? null, c.dentro_geocerca ?? null, c.ip ?? null,
   c.user_agent ?? null, c.registrado_por ?? null, c.correccion_id ?? null,
-  // 'lugar' se agregó después: solo entra al sello cuando existe, así los registros anteriores siguen verificando.
-  ...(c.lugar != null ? [c.lugar] : [])];
+  // Campos agregados después: solo entran al sello cuando existen, así los registros anteriores siguen verificando.
+  // 'lugar' (v1.0) y la verificación de identidad (v1.1). Si hay verificación, 'lugar' ocupa su posición aunque sea nulo.
+  ...(c.lugar != null || c.verificacion != null || c.selfie_sha256 != null ? [c.lugar ?? null] : []),
+  ...(c.verificacion != null || c.selfie_sha256 != null ? [c.verificacion ?? null, c.selfie_sha256 ?? null] : [])];
 
 export function insertarChecada(db, c) {
   return conCandado(db, () => insertarChecadaSellada(db, c));
@@ -103,12 +105,13 @@ function insertarChecadaSellada(db, c) {
   const prev = db.prepare('SELECT hash FROM checadas ORDER BY id DESC LIMIT 1').get();
   const hashPrev = prev?.hash ?? HASH_GENESIS;
   const fila = { origen: 'movil', centro_id: null, lat: null, lng: null, precision_m: null, distancia_m: null,
-    dentro_geocerca: null, ip: null, user_agent: null, registrado_por: null, correccion_id: null, lugar: null, ...c };
+    dentro_geocerca: null, ip: null, user_agent: null, registrado_por: null, correccion_id: null, lugar: null,
+    verificacion: null, selfie_sha256: null, ...c };
   const hash = sha256(hashPrev + canonico(camposChecada(fila)));
   const r = db.prepare(`INSERT INTO checadas (empleado_id, tipo, fecha_hora, origen, centro_id, lat, lng, precision_m,
-      distancia_m, dentro_geocerca, ip, user_agent, registrado_por, correccion_id, lugar, hash_prev, hash)
+      distancia_m, dentro_geocerca, ip, user_agent, registrado_por, correccion_id, lugar, verificacion, selfie_sha256, hash_prev, hash)
     VALUES (:empleado_id, :tipo, :fecha_hora, :origen, :centro_id, :lat, :lng, :precision_m, :distancia_m,
-      :dentro_geocerca, :ip, :user_agent, :registrado_por, :correccion_id, :lugar, :hash_prev, :hash)`)
+      :dentro_geocerca, :ip, :user_agent, :registrado_por, :correccion_id, :lugar, :verificacion, :selfie_sha256, :hash_prev, :hash)`)
     .run({ ...fila, hash_prev: hashPrev, hash });
   return Number(r.lastInsertRowid);
 }

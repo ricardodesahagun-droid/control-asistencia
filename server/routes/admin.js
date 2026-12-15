@@ -9,6 +9,7 @@ import { texto, numero, opcion, booleano, falla, ipDe } from '../http.js';
 import { esFecha, localAUtc, sumarDias, partesLocales } from '../services/tiempo.js';
 import { empresa } from './auth.js';
 import { crearRespaldo } from '../respaldo.js';
+import { normalizarModalidades, borrarSelfiesVencidas } from './identidad.js';
 
 const r = Router();
 
@@ -33,6 +34,10 @@ r.put('/empresa', requiere('admin'), (req, res) => {
     limite_jornada_h: numero(b.limite_jornada_h, { requerido: true, min: 1, max: 48, nombre: 'límite de jornada' }),
     aviso_privacidad: texto(b.aviso_privacidad, { requerido: true, max: 30000, nombre: 'aviso de privacidad' }),
     acuerdo_registro: texto(b.acuerdo_registro, { requerido: true, max: 30000, nombre: 'acuerdo de registro' }),
+    llave_modalidades: b.llave_modalidades === undefined ? antes.llave_modalidades : normalizarModalidades(b.llave_modalidades),
+    selfie_modalidades: b.selfie_modalidades === undefined ? antes.selfie_modalidades : normalizarModalidades(b.selfie_modalidades),
+    selfie_dias: b.selfie_dias === undefined ? antes.selfie_dias
+      : numero(b.selfie_dias, { requerido: true, entero: true, min: 1, max: 365, nombre: 'plazo de conservación de fotografías' }),
   };
   try { new Intl.DateTimeFormat('es', { timeZone: d.zona_horaria }); } catch { falla(400, 'Zona horaria no válida.'); }
   if (b.logo !== undefined) {
@@ -45,7 +50,7 @@ r.put('/empresa', requiere('admin'), (req, res) => {
     db.prepare(`UPDATE empresa SET nombre=:nombre, rfc=:rfc, domicilio=:domicilio, industria=:industria, zona_horaria=:zona_horaria,
       tolerancia_min=:tolerancia_min, etiqueta_centro=:etiqueta_centro, color_primario=:color_primario, exigir_geocerca=:exigir_geocerca,
       precision_max_m=:precision_max_m, limite_jornada_h=:limite_jornada_h, aviso_privacidad=:aviso_privacidad, acuerdo_registro=:acuerdo_registro,
-      logo=:logo, version_documentos = version_documentos + :inc, actualizado_en = :ahora WHERE id = 1`)
+      llave_modalidades=:llave_modalidades, selfie_modalidades=:selfie_modalidades, selfie_dias=:selfie_dias, logo=:logo, version_documentos = version_documentos + :inc, actualizado_en = :ahora WHERE id = 1`)
       .run({ ...d, inc: docsCambiaron ? 1 : 0, ahora: new Date().toISOString() });
     const cambios = {};
     for (const k of Object.keys(d)) {
@@ -54,6 +59,7 @@ r.put('/empresa', requiere('admin'), (req, res) => {
     registrarBitacora(db, { actor: req.usuario, accion: 'configuracion_empresa', entidad: 'empresa', entidadId: 1,
       detalle: { cambios, nueva_version_documentos: docsCambiaron }, ip: ipDe(req) });
   });
+  if (d.selfie_dias < antes.selfie_dias) borrarSelfiesVencidas(db);
   res.json({ ok: true, documentos_actualizados: docsCambiaron });
 });
 

@@ -49,6 +49,7 @@ function cliente() {
       return r;
     },
     async refrescarCsrf() { csrf = (await pedir('/auth/yo')).cuerpo.csrf; },
+    async binario(ruta) { const r = await fetch(base + '/api' + ruta, { headers: { Cookie: cookie } }); return { status: r.status, tipo: r.headers.get('content-type'), cuerpo: Buffer.from(await r.arrayBuffer()) }; },
     async texto(ruta) { const r = await fetch(base + '/api' + ruta, { headers: { Cookie: cookie } }); return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await r.arrayBuffer()); },
   };
 }
@@ -430,6 +431,184 @@ test('errores fuera de /api no muestran detalles internos', async () => {
   }
 });
 
+// ---------- Verificación de identidad (v1.1): llave del celular y fotografía ----------
+const crypto = await import('node:crypto');
+
+/** CBOR mínimo para que el celular simulado arme su respuesta */
+function cbor(v) {
+  const cab = (mayor, n) => {
+    if (n < 24) return Buffer.from([(mayor << 5) | n]);
+    if (n < 256) return Buffer.from([(mayor << 5) | 24, n]);
+    const b = Buffer.alloc(3); b[0] = (mayor << 5) | 25; b.writeUInt16BE(n, 1); return b;
+  };
+  if (typeof v === 'number') return v >= 0 ? cab(0, v) : cab(1, -1 - v);
+  if (Buffer.isBuffer(v)) return Buffer.concat([cab(2, v.length), v]);
+  if (typeof v === 'string') { const b = Buffer.from(v); return Buffer.concat([cab(3, b.length), b]); }
+  return Buffer.concat([cab(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)])]);
+}
+
+/** Celular simulado: guarda una llave privada P-256 y firma como lo haría el navegador */
+function celular() {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const credId = crypto.randomBytes(16);
+  let contador = 0;
+  const cose = new Map([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]);
+  const datosAut = (rpId, banderas, conCredencial, cuenta) => {
+    const c = Buffer.alloc(4); c.writeUInt32BE(cuenta);
+    const partes = [crypto.createHash('sha256').update(rpId).digest(), Buffer.from([banderas]), c];
+    if (conCredencial) { const l = Buffer.alloc(2); l.writeUInt16BE(credId.length); partes.push(Buffer.alloc(16), l, credId, cbor(cose)); }
+    return Buffer.concat(partes);
+  };
+  return {
+    crear(o, { origen = base, banderas = 0x45 } = {}) {
+      const cd = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: o.challenge, origin: origen }));
+      const att = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', datosAut(o.rp.id, banderas, true, 0)]]));
+      return { id: credId.toString('base64url'), clientDataJSON: cd.toString('base64url'), attestationObject: att.toString('base64url') };
+    },
+    firmar(o, { origen = base, banderas = 0x05, llave = privateKey, repetirContador = false, rpId = o.rpId } = {}) {
+      if (!repetirContador) contador++;
+      const cd = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: o.challenge, origin: origen }));
+      const ad = datosAut(rpId, banderas, false, contador);
+      const firma = crypto.sign('sha256', Buffer.concat([ad, crypto.createHash('sha256').update(cd).digest()]), { key: llave, dsaEncoding: 'der' });
+      return { id: credId.toString('base64url'), clientDataJSON: cd.toString('base64url'), authenticatorData: ad.toString('base64url'), signature: firma.toString('base64url') };
+    },
+  };
+}
+
+async function altaTrabajador(numero, extra = {}) {
+  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, rol: 'empleado', password: 'Inicial123', ...extra } });
+  assert.equal(r.status, 201);
+  bd().prepare('UPDATE empleados SET debe_cambiar_pw = 0 WHERE id = ?').run(r.cuerpo.id);
+  const c = cliente();
+  assert.equal((await c.entrar(numero, 'Inicial123')).status, 200);
+  await c.pedir('/consentimientos', { metodo: 'POST', datos: { documentos: ['aviso_privacidad', 'acuerdo_registro'] } });
+  return { c, id: r.cuerpo.id };
+}
+const enRuta = { tipo: 'entrada', lat: 19.30, lng: -99.25, precision: 15 };
+
+test('configuración: la empresa elige qué verificación pide a cada modalidad', async () => {
+  const e = (await admin.pedir('/empresa')).cuerpo;
+  const r = await admin.pedir('/empresa', { metodo: 'PUT', datos: { ...e, llave_modalidades: ['ruta', 'inventada'], selfie_modalidades: [], selfie_dias: 30 } });
+  assert.equal(r.status, 200);
+  const despues = (await admin.pedir('/empresa')).cuerpo;
+  assert.equal(despues.llave_modalidades, 'ruta');
+  assert.equal(despues.selfie_modalidades, '');
+  assert.equal(despues.selfie_dias, 30);
+});
+
+test('llave del celular: registro y confirmación de cada checada', async () => {
+  const { c: chofer, id } = await altaTrabajador('L1', { modalidad: 'ruta' });
+  const tel = celular();
+  let r = await chofer.pedir('/checar/estado');
+  assert.deepEqual(r.cuerpo.exige, { llave: true, selfie: false });
+  assert.equal(r.cuerpo.tiene_llave, false);
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: enRuta });
+  assert.equal(r.status, 403, 'sin llave registrada no puede checar');
+
+  // Registro: el celular debe haber pedido huella, rostro o PIN (bandera UV)
+  let o = (await chofer.pedir('/llaves/opciones', { metodo: 'POST' })).cuerpo;
+  r = await chofer.pedir('/llaves', { metodo: 'POST', datos: tel.crear(o, { banderas: 0x41 }) });
+  assert.equal(r.status, 400, 'sin verificación del usuario');
+  o = (await chofer.pedir('/llaves/opciones', { metodo: 'POST' })).cuerpo;
+  r = await chofer.pedir('/llaves', { metodo: 'POST', datos: tel.crear(o, { origen: 'https://sitio-falso.example' }) });
+  assert.equal(r.status, 400, 'desde otro origen');
+  // Respuesta del navegador que no es un objeto: error controlado, no caída del servidor
+  r = await chofer.pedir('/llaves', { metodo: 'POST', datos: { ...tel.crear(o), clientDataJSON: Buffer.from('null').toString('base64url') } });
+  assert.equal(r.status, 400, 'clientDataJSON nulo');
+  o = (await chofer.pedir('/llaves/opciones', { metodo: 'POST' })).cuerpo;
+  r = await chofer.pedir('/llaves', { metodo: 'POST', datos: tel.crear(o) });
+  assert.equal(r.status, 201, JSON.stringify(r.cuerpo));
+  r = await chofer.pedir('/llaves/opciones', { metodo: 'POST' });
+  assert.equal(r.status, 409, 'solo una llave por trabajador');
+
+  // Sin firma, con firma de otra llave o con otro reto: rechazado
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: enRuta });
+  assert.equal(r.status, 400);
+  const otra = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+  o = (await chofer.pedir('/checar/reto', { metodo: 'POST' })).cuerpo;
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, llave: tel.firmar(o, { llave: otra }) } });
+  assert.equal(r.status, 400, 'firma de otra llave');
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, llave: tel.firmar({ ...o, challenge: 'reto-inventado' }) } });
+  assert.equal(r.status, 400, 'reto que el servidor no emitió');
+
+  // Firma válida
+  o = (await chofer.pedir('/checar/reto', { metodo: 'POST' })).cuerpo;
+  const firma = tel.firmar(o);
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, llave: firma } });
+  assert.equal(r.status, 201, JSON.stringify(r.cuerpo));
+  assert.equal(r.cuerpo.verificacion, 'llave');
+  assert.equal(bd().prepare('SELECT verificacion FROM checadas WHERE id = ?').get(r.cuerpo.id).verificacion, 'llave');
+
+  // La misma firma no sirve dos veces, ni una firma con el contador sin avanzar (llave copiada)
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, tipo: 'salida', llave: firma } });
+  assert.equal(r.status, 400, 'firma repetida');
+  o = (await chofer.pedir('/checar/reto', { metodo: 'POST' })).cuerpo;
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, tipo: 'salida', llave: tel.firmar(o, { repetirContador: true }) } });
+  assert.equal(r.status, 400, 'contador sin avanzar');
+
+  // Quitar la llave: solo Administración o RR. HH.; después puede registrar la de su nuevo celular
+  r = await chofer.pedir(`/empleados/${id}/quitar-llave`, { metodo: 'POST' });
+  assert.equal(r.status, 403);
+  r = await admin.pedir(`/empleados/${id}/quitar-llave`, { metodo: 'POST' });
+  assert.equal(r.status, 200);
+  const nuevo = celular();
+  o = (await chofer.pedir('/llaves/opciones', { metodo: 'POST' })).cuerpo;
+  assert.equal((await chofer.pedir('/llaves', { metodo: 'POST', datos: nuevo.crear(o) })).status, 201);
+  o = (await chofer.pedir('/checar/reto', { metodo: 'POST' })).cuerpo;
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, tipo: 'salida', llave: tel.firmar(o) } });
+  assert.equal(r.status, 403, 'la llave del celular anterior ya no sirve');
+  // Si la instalación cambió de dirección, el sistema lo explica en lugar de dejar fallar al navegador
+  bd().prepare("UPDATE llaves SET rp_id = 'direccion-anterior.example' WHERE empleado_id = ?").run(id);
+  r = await chofer.pedir('/checar/reto', { metodo: 'POST' });
+  assert.equal(r.status, 409, 'llave registrada con otra dirección');
+  const acciones = bd().prepare("SELECT accion FROM bitacora WHERE accion IN ('registra_llave', 'quita_llave')").all().map((x) => x.accion);
+  assert.deepEqual(acciones, ['registra_llave', 'quita_llave', 'registra_llave']);
+});
+
+test('fotografía del registro: obligatoria si se activa, solo la ven Administración y RR. HH.', async () => {
+  bd().prepare("UPDATE empresa SET llave_modalidades = '', selfie_modalidades = 'ruta'").run();
+  const { c: chofer } = await altaTrabajador('F1', { modalidad: 'ruta' });
+  let r = await chofer.pedir('/checar', { metodo: 'POST', datos: enRuta });
+  assert.equal(r.status, 400, 'falta la foto');
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, selfie: 'data:image/png;base64,iVBORw0KGgo=' } });
+  assert.equal(r.status, 400, 'solo JPEG');
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), crypto.randomBytes(3000), Buffer.from([0xff, 0xd9])]);
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, selfie: `data:image/jpeg;base64,${jpeg.subarray(0, -2).toString('base64')}` } });
+  assert.equal(r.status, 400, 'JPEG incompleto');
+  r = await chofer.pedir('/checar', { metodo: 'POST', datos: { ...enRuta, selfie: `data:image/jpeg;base64,${jpeg.toString('base64')}` } });
+  assert.equal(r.status, 201, JSON.stringify(r.cuerpo));
+  const folio = r.cuerpo.id;
+  const fila = bd().prepare('SELECT verificacion, selfie_sha256 FROM checadas WHERE id = ?').get(folio);
+  assert.equal(fila.verificacion, 'selfie');
+  assert.equal(fila.selfie_sha256, crypto.createHash('sha256').update(jpeg).digest('hex'), 'la huella de la foto queda en el sello');
+
+  assert.equal((await chofer.pedir(`/checadas/${folio}/selfie`)).status, 403);
+  const sup = await altaStaff('SUPF', 'supervisor');
+  assert.equal((await sup.pedir(`/checadas/${folio}/selfie`)).status, 403, 'el supervisor no ve fotos');
+  const foto = await admin.binario(`/checadas/${folio}/selfie`);
+  assert.equal(foto.status, 200);
+  assert.equal(foto.tipo, 'image/jpeg');
+  assert.deepEqual(foto.cuerpo, jpeg);
+  assert.ok(bd().prepare("SELECT 1 FROM bitacora WHERE accion = 'ver_selfie' AND entidad_id = ?").get(folio), 'la consulta queda en la bitácora');
+
+  // Al cumplirse el plazo se borra la foto, pero el registro y su sello siguen intactos
+  const { borrarSelfiesVencidas } = await import('../server/routes/identidad.js');
+  bd().prepare("UPDATE selfies SET creada_en = '2000-01-01T00:00:00.000Z' WHERE checada_id = ?").run(folio);
+  assert.equal(borrarSelfiesVencidas(bd()), 1);
+  assert.equal((await admin.pedir(`/checadas/${folio}/selfie`)).status, 404);
+  const rep = (await admin.pedir('/reportes/checadas?desde=2000-01-01')).cuerpo;
+  assert.ok(rep.filas === undefined || rep.filas.every((x) => x.id !== folio || x.tiene_selfie === 0));
+  bd().prepare("UPDATE empresa SET selfie_modalidades = ''").run();
+});
+
+test('los registros con verificación de identidad conservan la cadena de sellos', () => {
+  const v = verificarIntegridad(bd());
+  assert.equal(v.checadas.ok, true, JSON.stringify(v.checadas.errores));
+  assert.ok(bd().prepare('SELECT COUNT(*) AS n FROM checadas WHERE verificacion IS NOT NULL').get().n >= 2);
+});
+
+// Al final: esta prueba altera un registro a propósito y deja la cadena rota.
 test('la verificación de integridad detecta una alteración directa', () => {
   assert.equal(verificarIntegridad(bd()).checadas.ok, true);
   assert.equal(verificarIntegridad(bd()).bitacora.ok, true);
@@ -439,4 +618,13 @@ test('la verificación de integridad detecta una alteración directa', () => {
   const r = verificarIntegridad(bd());
   assert.equal(r.checadas.ok, false);
   assert.match(r.checadas.errores[0].motivo, /alterado/);
+});
+
+// Al final: deja bloqueada la IP de las pruebas.
+test('límite por IP: muchos ingresos correctos no bloquean; los fallidos sí', async () => {
+  for (let i = 0; i < 25; i++) assert.equal((await cliente().entrar('admin', 'Clave12345')).status, 200, `ingreso ${i + 1}`);
+  // Las pruebas anteriores ya tuvieron algunos intentos fallidos: el bloqueo llega en 20 fallidos como máximo.
+  let fallidos = 0;
+  while ((await cliente().entrar(`nadie${fallidos}`, 'Equivocada1')).status === 401) assert.ok(++fallidos <= 20);
+  assert.equal((await cliente().entrar('admin', 'Clave12345')).status, 429, 'bloqueada la IP, ni la contraseña correcta entra');
 });

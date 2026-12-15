@@ -7,6 +7,7 @@ import { evaluarRegistro, zonaDomicilio } from '../services/geocerca.js';
 import { calcularJornadas } from '../services/jornada.js';
 import { partesLocales, sumarDias, hoyLocal, esFecha } from '../services/tiempo.js';
 import { empresa, documentosPendientes } from './auth.js';
+import { exigencias, llaveDe, verificarIdentidad, guardarIdentidad } from './identidad.js';
 
 const r = Router();
 
@@ -44,6 +45,9 @@ r.get('/checar/estado', requiere(), (req, res) => {
     turno,
     exigir_geocerca: Boolean(e.exigir_geocerca),
     precision_max_m: e.precision_max_m,
+    // Verificación de identidad que pide la empresa para esta modalidad
+    exige: exigencias(e, modalidad),
+    tiene_llave: Boolean(llaveDe(u.id)),
     documentosPendientes: documentosPendientes(u.id),
     recientes: recientes.map((c) => ({ ...c, ...partesLocales(c.fecha_hora, e.zona_horaria) })),
   });
@@ -78,6 +82,9 @@ r.post('/checar', requiere(), (req, res) => {
     if (emp.modalidad === 'presencial' && !ub.centro) falla(422, 'No hay centros de trabajo configurados.');
   }
 
+  // Al final de las validaciones: la llave consume su reto, así que solo se verifica si todo lo demás está bien.
+  const identidad = verificarIdentidad(req, e, modalidad);
+
   const resultado = transaccion(db, () => {
     const ultima = ultimaChecada(db, u.id);
     if (ultima && Date.now() - Date.parse(ultima.fecha_hora) < 60000) {
@@ -90,13 +97,16 @@ r.post('/checar', requiere(), (req, res) => {
       distancia_m: ub.distancia == null ? null : Math.round(ub.distancia * 10) / 10,
       dentro_geocerca: ub.dentro == null ? null : (ub.dentro ? 1 : 0),
       lugar: ub.lugar,
+      verificacion: identidad.verificacion, selfie_sha256: identidad.selfieSha,
       ip: ipDe(req), user_agent: String(req.headers['user-agent'] || '').slice(0, 300), registrado_por: u.id,
     });
     registrarBitacora(db, {
       actor: u, accion: `checada_${tipo}`, entidad: 'checada', entidadId: id,
-      detalle: { lugar: ub.lugar, centro: ub.centro?.nombre ?? null, dentro: ub.dentro, distancia_m: ub.distancia && Math.round(ub.distancia) },
+      detalle: { lugar: ub.lugar, centro: ub.centro?.nombre ?? null, dentro: ub.dentro, distancia_m: ub.distancia && Math.round(ub.distancia),
+        ...(identidad.verificacion ? { verificacion: identidad.verificacion } : {}) },
       ip: ipDe(req),
     });
+    guardarIdentidad(db, id, u.id, identidad);
     return { id, fechaHora };
   });
 
@@ -114,6 +124,7 @@ r.post('/checar', requiere(), (req, res) => {
     lugar: ub.lugar,
     dentro_geocerca: ub.dentro,
     distancia_m: ub.distancia == null ? null : Math.round(ub.distancia),
+    verificacion: identidad.verificacion,
     avisos,
   });
 });

@@ -1,5 +1,6 @@
 import { api } from '../api.js';
-import { html, montar, $, aviso, ROLES } from '../ui.js';
+import { html, montar, $, aviso, ROLES, ico } from '../ui.js';
+import { registrarLlave, llavesDisponibles } from '../identidad.js';
 import { salir } from '../app.js';
 
 export async function mostrar(raiz, { estado, recargarSesion, enrutar, ir }) {
@@ -24,12 +25,32 @@ export async function mostrar(raiz, { estado, recargarSesion, enrutar, ir }) {
         <p class="error-form" role="alert" hidden></p>
         <button class="btn primario">Guardar contraseña</button>
       </form>
+      ${!forzado ? html`<section class="tarjeta formulario" id="llave"></section>` : ''}
       ${!forzado ? html`<p><a href="#/documentos" class="enlace">Ver aviso de privacidad y acuerdo de registro</a></p>` : ''}
       <button class="btn secundario solo-movil-empleado" id="salir">Cerrar sesión</button>
     </section>`);
   const form = $('#form-pw', raiz);
   const err = $('.error-form', form);
   $('#salir', raiz).addEventListener('click', salir);
+  if (!forzado) pintarLlave();
+
+  async function pintarLlave() {
+    const caja = $('#llave', raiz);
+    let l;
+    try { l = await api('/llaves/mia'); } catch { return; }
+    montar(caja, html`
+      <h2>${ico('llave')} Llave de acceso del celular</h2>
+      ${l.tiene ? html`
+        <p>Registrada el ${new Date(l.creada_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}${l.dispositivo ? html` en <b>${l.dispositivo}</b>` : ''}.</p>
+        <p class="nota">Con ella confirma sus registros usando la huella, el rostro o el PIN de su celular. Esa información nunca sale del celular. Si cambia de celular, pida a RR. HH. que quite esta llave para registrar la nueva.</p>` : html`
+        <p class="nota">Si su empresa lo pide, confirmará cada registro con la huella, el rostro o el PIN de su celular. Esa información nunca sale del celular: el sistema solo recibe una firma que prueba que usted lo desbloqueó.</p>
+        ${llavesDisponibles() ? html`<button type="button" class="btn primario" id="registrar-llave">Registrar la llave de este celular</button>`
+          : html`<p class="chip ambar bloque">Este navegador no permite llaves de acceso. Use Chrome o Safari actualizado.</p>`}`}`);
+    $('#registrar-llave', caja)?.addEventListener('click', async (ev) => {
+      ev.target.disabled = true;
+      try { await registrarLlave(); aviso('Llave registrada.'); pintarLlave(); } catch (e) { aviso(e.message, 'error', 7000); ev.target.disabled = false; }
+    });
+  }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.hidden = true;

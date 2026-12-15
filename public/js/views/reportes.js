@@ -1,6 +1,6 @@
 import { api, urlApi } from '../api.js';
 import {
-  html, montar, $, ico, horas, fechaCorta, fechaLarga, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, descargar, NOMBRES_INC,
+  html, montar, $, ico, dialogo, horas, fechaCorta, fechaLarga, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, descargar, NOMBRES_INC,
 } from '../ui.js';
 import { dialogoCorreccion, TIPO_CORR } from './comun.js';
 
@@ -25,6 +25,7 @@ function periodo(p) {
 
 export async function mostrar(raiz, { estado }) {
   const etiqueta = estado.empresa.etiqueta_centro;
+  const veFotos = ['admin', 'rrhh'].includes(estado.usuario.rol);
   const [empleados, centros] = await Promise.all([api('/empleados'), api('/centros')]);
   const preEmpleado = sessionStorage.getItem('reporte-empleado');
   sessionStorage.removeItem('reporte-empleado');
@@ -190,15 +191,29 @@ export async function mostrar(raiz, { estado }) {
     montar(res, html`${encabezadoImpresion(TIPOS.checadas)}
       <p class="tenue contador">${d.filas.length} registros. Cada uno tiene un sello (hash) encadenado que permite comprobar que no fue alterado.</p>
       ${d.filas.length ? html`<div class="tabla-cont"><table class="tabla compacta">
-        <thead><tr><th>Folio</th><th>Fecha y hora</th><th>Trabajador</th><th>Tipo</th><th>Lugar</th><th>Ubicación</th><th>Precisión</th><th>Origen</th><th>Sello</th></tr></thead>
+        <thead><tr><th>Folio</th><th>Fecha y hora</th><th>Trabajador</th><th>Tipo</th><th>Lugar</th><th>Ubicación</th><th>Precisión</th><th>Origen</th><th>Identidad</th><th>Sello</th></tr></thead>
         <tbody>${d.filas.map((c) => html`<tr>
           <td class="num">${c.id}</td><td class="num">${c.local}</td><td><b>${c.nombre}</b><small>${c.numero}</small></td><td>${c.tipo}</td>
           <td>${c.centro || '—'}${c.dentro_geocerca === 0 ? html`<small class="ambar-txt">fuera, a ${Math.round(c.distancia_m)} m</small>` : ''}</td>
           <td>${c.lat != null ? html`<a class="enlace" href="https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lng}#map=18/${c.lat}/${c.lng}" target="_blank" rel="noopener noreferrer">${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</a>` : c.lugar === 'domicilio' ? html`<span class="tenue">Domicilio (reservado)</span>` : '—'}</td>
           <td class="num">${c.precision_m != null ? `±${Math.round(c.precision_m)} m` : '—'}</td>
           <td>${c.origen === 'correccion' ? html`<span class="chip violeta">manual</span><small>${c.registrado_por_nombre}</small>` : 'celular'}${c.correccion ? html`<small>${c.correccion.replace('aprobada:', 'corrección ')}</small>` : ''}</td>
+          <td>${c.verificacion?.includes('llave') ? html`<span class="chip verde" title="Confirmado con la huella, el rostro o el PIN del celular">${ico('llave')} llave</span>` : ''}
+            ${c.verificacion?.includes('selfie') ? (c.tiene_selfie && veFotos ? html`<button type="button" class="btn-texto" data-selfie="${c.id}">${ico('camara')} foto</button>`
+              : html`<small class="tenue">${c.tiene_selfie ? 'con foto' : 'foto borrada'}</small>`) : ''}
+            ${!c.verificacion ? html`<span class="tenue">—</span>` : ''}</td>
           <td class="hash" title="${c.hash}">${c.hash.slice(0, 12)}</td>
         </tr>`)}</tbody></table></div>` : vacio('Sin registros en el periodo.')}`);
+    res.querySelectorAll('[data-selfie]').forEach((b) => b.addEventListener('click', () => {
+      const c = d.filas.find((x) => String(x.id) === b.dataset.selfie);
+      dialogo({
+        titulo: `Fotografía del folio ${c.id}`,
+        cuerpo: html`<img class="selfie-grande" src="/api/checadas/${c.id}/selfie" alt="Fotografía del registro de ${c.nombre}">
+          <p><b>${c.nombre}</b> · ${c.tipo} · ${c.local}</p>
+          <p class="nota">Esta consulta queda registrada en la bitácora.</p>`,
+        acciones: [{ texto: 'Cerrar', valor: 'null', clase: 'secundario' }],
+      });
+    }));
   }
 
   function pintarModificaciones(d) {

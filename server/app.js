@@ -10,6 +10,7 @@ import rutasCatalogos from './routes/catalogos.js';
 import rutasCorrecciones from './routes/correcciones.js';
 import rutasReportes from './routes/reportes.js';
 import rutasAdmin from './routes/admin.js';
+import rutasIdentidad from './routes/identidad.js';
 
 export function crearApp() {
   const app = express();
@@ -38,7 +39,7 @@ export function crearApp() {
     referrerPolicy: { policy: 'same-origin' },
   }));
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()');
+    res.set('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=(), payment=(), usb=()');
     next();
   });
 
@@ -48,7 +49,7 @@ export function crearApp() {
   api.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   api.use(cargarSesion);
   api.use(protegerCsrf);
-  api.use(rutasAuth, rutasChecadas, rutasCatalogos, rutasCorrecciones, rutasReportes, rutasAdmin);
+  api.use(rutasAuth, rutasIdentidad, rutasChecadas, rutasCatalogos, rutasCorrecciones, rutasReportes, rutasAdmin);
   api.use((req, res) => res.status(404).json({ error: 'Recurso no encontrado.' }));
   // eslint-disable-next-line no-unused-vars
   api.use((err, req, res, next) => {

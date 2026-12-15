@@ -30,7 +30,7 @@ También maneja turnos de 12 y 24 horas y turnos nocturnos.
 
 | Necesidad | Cómo la resuelve |
 |---|---|
-| Identificar a quien registra | Número de empleado y contraseña personal. Contraseñas cifradas, bloqueo tras intentos fallidos. Sin datos biométricos. |
+| Identificar a quien registra | Número de empleado y contraseña personal. Contraseñas cifradas, bloqueo tras intentos fallidos. Opcional, por modalidad: **llave de acceso del celular** (cada registro se confirma con la huella, el rostro o el PIN del propio celular; esa información nunca sale del teléfono) y **fotografía al registrar** (tomada en vivo, visible solo para Administración y RR. HH., se borra sola). Sin reconocimiento facial ni datos biométricos. |
 | Entrada y salida con hora exacta | La hora la pone el **servidor**, no el teléfono. Se guarda la ubicación GPS, la precisión y la distancia al centro de trabajo. |
 | Verificar el lugar | Cada centro de trabajo tiene una zona (geocerca) que se dibuja en un mapa; el personal en home office tiene la de su domicilio. Un registro fuera de zona queda marcado, o bien se impide, según la configuración. El personal en ruta nunca se bloquea: se guarda su ubicación. |
 | Turnos de cualquier tipo | Días fijos (L a V, L a S) y rotativos (12x12, 24x24, 12x36), incluidos los que cruzan la medianoche. |

@@ -62,13 +62,15 @@ export async function mostrar(raiz, { estado, ir }) {
               ${e.modalidad !== 'presencial' ? html`<small><span class="chip ${e.modalidad === 'ruta' ? 'azul' : 'violeta'}">${MODALIDADES[e.modalidad][0]}</span>
                 ${e.modalidad === 'remoto' && !e.tiene_domicilio ? html` <span class="chip ambar">sin domicilio</span>` : ''}</small>` : ''}</td>
             <td>${e.turno_nombre || html`<span class="tenue">Sin turno</span>`}</td>
-            <td>${ROLES[e.rol]}${e.bloqueado ? html` <span class="chip rojo">bloqueado</span>` : ''}${!e.activo ? html` <span class="chip gris">baja</span>` : ''}</td>
+            <td>${ROLES[e.rol]}${e.bloqueado ? html` <span class="chip rojo">bloqueado</span>` : ''}${!e.activo ? html` <span class="chip gris">baja</span>` : ''}
+              ${e.llave_creada_en ? html`<small><span class="chip verde" title="Llave de acceso registrada${e.llave_dispositivo ? ` en ${e.llave_dispositivo}` : ''}">${ico('llave')} llave</span></small>` : ''}</td>
             <td>${e.documentos_aceptados >= 2 ? html`<span class="chip verde">aceptados</span>` : html`<span class="chip ambar">pendientes</span>`}</td>
             <td class="acciones-fila">
               <button class="btn-texto" data-accion="jornadas" data-id="${e.id}">Jornadas</button>
               ${puedeEditar && (esAdmin || !['admin', 'rrhh'].includes(e.rol)) ? html`
                 <button class="btn-texto" data-accion="editar" data-id="${e.id}">Editar</button>
                 <button class="btn-texto" data-accion="password" data-id="${e.id}">Contraseña</button>
+                ${e.llave_creada_en ? html`<button class="btn-texto" data-accion="quitar-llave" data-id="${e.id}">Quitar llave</button>` : ''}
                 ${e.id !== estado.usuario.id ? html`<button class="btn-texto ${e.activo ? 'peligro' : ''}" data-accion="estatus" data-id="${e.id}">${e.activo ? 'Dar de baja' : 'Reactivar'}</button>` : ''}` : ''}
             </td></tr>`)}</tbody></table></div>`
           : vacio(empleados.length ? 'Nadie coincide con la búsqueda.' : 'Aún no hay trabajadores registrados.')}
@@ -202,6 +204,12 @@ export async function mostrar(raiz, { estado, ir }) {
           aviso(`Contraseña restablecida: ${r.datos.password}`, 'ok', 15000);
           cargar();
         } catch (ex) { aviso(ex.message, 'error'); }
+        return;
+      }
+      case 'quitar-llave': {
+        const desde = emp.llave_dispositivo ? ` registrada en ${emp.llave_dispositivo}` : '';
+        if (!(await confirmar('Quitar llave del celular', `${emp.nombre} ya no podrá confirmar sus registros con la llave${desde}. Úselo si cambió o perdió su celular: deberá registrar la llave del nuevo desde Mi cuenta. ¿Continuar?`, 'Quitar llave', 'peligro'))) return;
+        try { await api(`/empleados/${emp.id}/quitar-llave`, { metodo: 'POST' }); aviso('Llave quitada. El trabajador puede registrar la de su nuevo celular.'); cargar(); } catch (ex) { aviso(ex.message, 'error'); }
         return;
       }
       case 'estatus': {
