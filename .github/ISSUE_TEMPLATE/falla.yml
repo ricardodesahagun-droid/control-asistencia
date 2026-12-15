@@ -1,0 +1,43 @@
+name: Reportar una falla
+description: Algo no funciona como debería.
+labels: ["falla"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. **No incluya datos personales reales** (nombres, CURP, direcciones) en el reporte ni en las capturas.
+        Si es un problema de seguridad, no lo publique aquí: use la pestaña **Security** → *Report a vulnerability*.
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: ¿Qué pasó?
+      description: Describa la falla y en qué pantalla ocurrió.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirla
+      placeholder: |
+        1. Entré como trabajador en home office
+        2. Toqué "Registrar entrada"
+        3. Apareció el mensaje…
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: ¿Qué esperaba que pasara?
+  - type: input
+    id: dispositivo
+    attributes:
+      label: Dispositivo y navegador
+      placeholder: Android 15, Chrome / iPhone 14, Safari / Windows 11, Edge
+  - type: dropdown
+    id: instalacion
+    attributes:
+      label: ¿Cómo lo instaló?
+      options:
+        - Docker
+        - Node.js directo
+        - No sé / lo instaló otra persona

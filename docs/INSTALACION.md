@@ -1,0 +1,98 @@
+# Guía de instalación y operación
+
+Esta guía es para la persona que instalará el sistema en la empresa (área de sistemas o un proveedor de confianza).
+
+## 1. Qué necesita
+
+- Un servidor o VPS con Linux (1 CPU, 1 GB de RAM y 10 GB de disco alcanzan para varios cientos de trabajadores), o una PC de la empresa que esté siempre encendida.
+- Un dominio o subdominio, por ejemplo `asistencia.miempresa.com`, apuntando a la IP del servidor.
+- Los puertos 80 y 443 abiertos hacia internet, para que los celulares del personal lleguen desde cualquier lugar.
+- Docker y Docker Compose.
+
+> **¿Por qué HTTPS?** Los navegadores solo entregan la ubicación GPS a sitios seguros. Sin HTTPS, el personal no podrá checar desde su celular.
+
+## 2. Instalación con Docker (recomendada)
+
+```bash
+git clone https://github.com/ricardodesahagun-droid/control-asistencia.git
+cd control-asistencia
+cp .env.example .env
+nano .env                 # DOMINIO=asistencia.miempresa.com
+docker compose up -d
+```
+
+Caddy obtiene y renueva el certificado HTTPS automáticamente. Abra `https://asistencia.miempresa.com` y complete la configuración inicial: nombre de la empresa, giro, zona horaria y la cuenta del administrador.
+
+Los datos (base de datos y respaldos) quedan en el volumen de Docker `datos`, que se conserva aunque actualice o reinicie los contenedores. Sin Docker, quedan en la carpeta `data/`.
+
+## 3. Instalación sin Docker
+
+```bash
+npm ci --omit=dev
+cp .env.example .env      # COOKIE_SECURE=true y TRUST_PROXY=1 si usará un proxy con HTTPS
+npm start
+```
+
+Coloque delante un proxy con HTTPS (Caddy, Nginx, IIS) que reenvíe al puerto 3000, y mantenga el proceso activo con un servicio del sistema (systemd, PM2 o NSSM en Windows).
+
+## 4. Puesta en marcha en la empresa
+
+1. **Configuración** (Administrador): datos de la empresa, logotipo, tolerancia de retardo y cómo llaman a sus lugares de trabajo (Centro de trabajo, Sucursal, Obra…). **Revise con su asesor legal el aviso de privacidad y el acuerdo de registro** y ajústelos.
+2. **Centros de trabajo**: busque la dirección o toque el mapa en la entrada del lugar y defina el radio permitido (100 a 200 m funciona bien con el GPS de un celular).
+3. **Turnos**: use las plantillas (Administrativo, 12x12 diurno y nocturno, 24x24, 12x36). Para personal que se alterna en 24x24, cree dos turnos con fechas de inicio distintas (grupo A y grupo B).
+4. **Personal**: dé de alta a cada trabajador con su número de empleado, centro de trabajo, turno y modalidad: *Presencial*, *En ruta* (choferes, reparto, ventas de campo) o *Home office*. A quien trabaja desde casa márquele su domicilio en el mapa; si no lo marca, su registro solo guarda la ubicación. Para choferes y home office, el centro de trabajo indica a qué base pertenecen y qué supervisor los ve. El sistema propone una contraseña temporal; entréguela en persona. En su primer ingreso, el trabajador elige su propia contraseña y acepta los documentos.
+5. **Instalar en el celular**: el trabajador abre la dirección del sistema en Chrome o Safari y elige "Agregar a pantalla de inicio". Queda como una aplicación más.
+
+## 5. Uso diario
+
+- **Trabajador**: abre la app, verifica que el anillo del reloj esté en verde (dentro de la zona) y toca "Registrar entrada" o "Registrar salida". Si olvidó registrar o no tuvo señal, usa "Avisar de un registro que faltó" en *Mi historial*.
+- **Supervisor**: en el *Tablero* ve quién está trabajando, los retardos, las faltas y los registros fuera de zona de sus centros; aprueba o rechaza las correcciones de su gente.
+- **Recursos Humanos**: captura permisos, vacaciones e incapacidades; revisa correcciones; genera reportes.
+
+## 6. Cuando la autoridad solicite los registros
+
+En *Reportes*:
+
+- **Ficha individual para la autoridad**: un trabajador y un periodo, lista para imprimir o guardar en PDF, con espacio para firmas.
+- **Registros originales con ubicación**: cada registro con folio, hora exacta, coordenadas, precisión del GPS y sello de integridad.
+- **Correcciones realizadas**: qué se cambió, valor original, quién lo pidió, quién lo autorizó y por qué.
+
+Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que ningún registro fue alterado. Desde la consola del servidor: `npm run verificar`.
+
+## 7. Respaldos
+
+- Se crea uno automático cada día (por defecto a las 03:00) y se conservan los últimos 30. Puede descargarlos desde *Bitácora y respaldo*.
+- Con Docker, para copiarlos al servidor: `docker compose cp app:/app/data/respaldos ./respaldos`. Sin Docker están en `data/respaldos/`.
+- **Copie los respaldos fuera del servidor** con regularidad (otro equipo, almacenamiento en la nube de la empresa). Un respaldo que vive en el mismo disco no protege contra la pérdida del servidor.
+- Para restaurar, verifique antes el respaldo con `npm run verificar -- ruta/al/respaldo.db`. Luego:
+  - Sin Docker: detenga el sistema, borre `data/asistencia.db-wal` y `data/asistencia.db-shm` si existen, reemplace `data/asistencia.db` por el respaldo y vuelva a iniciar.
+  - Con Docker:
+    ```bash
+    docker compose stop app
+    docker compose cp respaldo.db app:/app/data/asistencia.db
+    docker compose run --rm --user root app sh -c "rm -f /app/data/asistencia.db-wal /app/data/asistencia.db-shm && chown node:node /app/data/asistencia.db"
+    docker compose start app
+    ```
+
+## 8. Seguridad: recomendaciones
+
+- Use siempre HTTPS (con Docker ya está resuelto).
+- Limite quién tiene acceso al servidor y a los datos (volumen `datos` o carpeta `data/`): ahí están los datos personales del personal.
+- Dé el perfil de Administrador al menor número de personas posible. Recursos Humanos no necesita ser administrador.
+- Dé de baja (no borre) a quien deje la empresa: sus registros se conservan y su acceso se bloquea.
+- Mantenga el sistema actualizado: `git pull && docker compose up -d --build`.
+- Si un administrador pierde su contraseña: `docker compose exec app npm run crear-admin -- admin "Nombre"`.
+
+## 9. Medidas de seguridad incluidas
+
+| Medida | Detalle |
+|---|---|
+| Contraseñas | Cifradas con scrypt y sal única. Mínimo 8 caracteres con letras y números. Cambio obligatorio en el primer ingreso. |
+| Fuerza bruta | Bloqueo de la cuenta tras 5 intentos fallidos (15 min) y límite de intentos por IP. |
+| Sesiones | Cookie `HttpOnly`, `Secure` y `SameSite=Strict`; caducan por inactividad (30 min administración, 12 h trabajadores). Se cierran al cambiar la contraseña o el perfil. |
+| CSRF | Token por sesión y validación de origen en toda petición que modifica datos. |
+| Cabeceras | Política de seguridad de contenido estricta, sin scripts en línea, sin incrustación en otros sitios, HSTS con HTTPS. |
+| Permisos | Cada operación se valida en el servidor según el perfil; un supervisor solo ve a su personal. |
+| Datos | Consultas parametrizadas, validación de toda entrada, escape de toda salida, CSV protegido contra fórmulas maliciosas. |
+| Evidencia | Registros y bitácora inmodificables en la base de datos, con cadena de sellos SHA-256 verificable. |
+| Privacidad | Sin biométricos. La ubicación solo se toma al momento de registrar, nunca de forma continua. |

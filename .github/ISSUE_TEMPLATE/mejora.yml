@@ -1,0 +1,20 @@
+name: Proponer una mejora
+description: Una idea o algo que su empresa necesita.
+labels: ["mejora"]
+body:
+  - type: textarea
+    id: necesidad
+    attributes:
+      label: ¿Qué necesita resolver?
+      description: Cuéntenos el problema antes que la solución. Por ejemplo, "mis choferes cruzan de un estado a otro y la hora…".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Cómo se imagina la solución?
+  - type: input
+    id: giro
+    attributes:
+      label: Giro de su empresa (opcional)
+      placeholder: Logística, comercio, manufactura, servicios…

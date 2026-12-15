@@ -1,0 +1,110 @@
+import { Router } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { bd, transaccion } from '../db.js';
+import { config } from '../config.js';
+import { requiere } from '../auth.js';
+import { registrarBitacora, verificarIntegridad } from '../seguridad.js';
+import { texto, numero, opcion, booleano, falla, ipDe } from '../http.js';
+import { esFecha, localAUtc, sumarDias, partesLocales } from '../services/tiempo.js';
+import { empresa } from './auth.js';
+import { crearRespaldo } from '../respaldo.js';
+
+const r = Router();
+
+// ---------- Configuración de la empresa ----------
+r.get('/empresa', requiere('admin', 'rrhh'), (req, res) => res.json(empresa()));
+
+r.put('/empresa', requiere('admin'), (req, res) => {
+  const db = bd();
+  const b = req.body || {};
+  const antes = empresa();
+  const d = {
+    nombre: texto(b.nombre, { requerido: true, max: 150, nombre: 'nombre' }),
+    rfc: texto(b.rfc, { max: 13, nombre: 'RFC' })?.toUpperCase() ?? null,
+    domicilio: texto(b.domicilio, { max: 300, nombre: 'domicilio' }),
+    industria: texto(b.industria, { max: 40, nombre: 'industria' }) || 'general',
+    zona_horaria: texto(b.zona_horaria, { requerido: true, max: 60, nombre: 'zona horaria' }),
+    tolerancia_min: numero(b.tolerancia_min, { requerido: true, entero: true, min: 0, max: 120, nombre: 'tolerancia' }),
+    etiqueta_centro: texto(b.etiqueta_centro, { requerido: true, max: 40, nombre: 'etiqueta' }),
+    color_primario: /^#[0-9a-fA-F]{6}$/.test(b.color_primario || '') ? b.color_primario : antes.color_primario,
+    exigir_geocerca: booleano(b.exigir_geocerca) ? 1 : 0,
+    precision_max_m: numero(b.precision_max_m, { requerido: true, entero: true, min: 10, max: 5000, nombre: 'precisión máxima' }),
+    limite_jornada_h: numero(b.limite_jornada_h, { requerido: true, min: 1, max: 48, nombre: 'límite de jornada' }),
+    aviso_privacidad: texto(b.aviso_privacidad, { requerido: true, max: 30000, nombre: 'aviso de privacidad' }),
+    acuerdo_registro: texto(b.acuerdo_registro, { requerido: true, max: 30000, nombre: 'acuerdo de registro' }),
+  };
+  try { new Intl.DateTimeFormat('es', { timeZone: d.zona_horaria }); } catch { falla(400, 'Zona horaria no válida.'); }
+  if (b.logo !== undefined) {
+    if (b.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(b.logo)) falla(400, 'El logo debe ser PNG, JPG o WEBP.');
+    if (b.logo && b.logo.length > 400000) falla(400, 'El logo es demasiado grande (máx. 300 KB).');
+    d.logo = b.logo || null;
+  } else d.logo = antes.logo;
+  const docsCambiaron = d.aviso_privacidad !== antes.aviso_privacidad || d.acuerdo_registro !== antes.acuerdo_registro;
+  transaccion(db, () => {
+    db.prepare(`UPDATE empresa SET nombre=:nombre, rfc=:rfc, domicilio=:domicilio, industria=:industria, zona_horaria=:zona_horaria,
+      tolerancia_min=:tolerancia_min, etiqueta_centro=:etiqueta_centro, color_primario=:color_primario, exigir_geocerca=:exigir_geocerca,
+      precision_max_m=:precision_max_m, limite_jornada_h=:limite_jornada_h, aviso_privacidad=:aviso_privacidad, acuerdo_registro=:acuerdo_registro,
+      logo=:logo, version_documentos = version_documentos + :inc, actualizado_en = :ahora WHERE id = 1`)
+      .run({ ...d, inc: docsCambiaron ? 1 : 0, ahora: new Date().toISOString() });
+    const cambios = {};
+    for (const k of Object.keys(d)) {
+      if (antes[k] !== d[k]) cambios[k] = ['aviso_privacidad', 'acuerdo_registro', 'logo'].includes(k) ? 'modificado' : { antes: antes[k], despues: d[k] };
+    }
+    registrarBitacora(db, { actor: req.usuario, accion: 'configuracion_empresa', entidad: 'empresa', entidadId: 1,
+      detalle: { cambios, nueva_version_documentos: docsCambiaron }, ip: ipDe(req) });
+  });
+  res.json({ ok: true, documentos_actualizados: docsCambiaron });
+});
+
+// ---------- Bitácora ----------
+r.get('/bitacora', requiere('admin', 'rrhh'), (req, res) => {
+  const e = empresa();
+  const cond = ['1=1'];
+  const params = [];
+  if (esFecha(req.query.desde)) { cond.push('fecha >= ?'); params.push(localAUtc(req.query.desde, '00:00', e.zona_horaria).toISOString()); }
+  if (esFecha(req.query.hasta)) { cond.push('fecha < ?'); params.push(localAUtc(sumarDias(req.query.hasta, 1), '00:00', e.zona_horaria).toISOString()); }
+  if (req.query.q) {
+    const q = `%${String(req.query.q).slice(0, 60)}%`;
+    cond.push('(accion LIKE ? OR actor LIKE ? OR detalle LIKE ? OR entidad LIKE ?)');
+    params.push(q, q, q, q);
+  }
+  const pagina = Math.max(1, numero(req.query.pagina, { entero: true, min: 1, max: 100000 }) || 1);
+  const total = bd().prepare(`SELECT COUNT(*) AS n FROM bitacora WHERE ${cond.join(' AND ')}`).get(...params).n;
+  const filas = bd().prepare(`SELECT * FROM bitacora WHERE ${cond.join(' AND ')} ORDER BY id DESC LIMIT 50 OFFSET ?`)
+    .all(...params, (pagina - 1) * 50)
+    .map((b) => ({ ...b, local: (({ fecha, hora, segundos }) => `${fecha} ${hora}:${segundos}`)(partesLocales(b.fecha, e.zona_horaria)) }));
+  res.json({ total, pagina, paginas: Math.max(1, Math.ceil(total / 50)), filas });
+});
+
+r.get('/integridad', requiere('admin', 'rrhh'), (req, res) => {
+  const resultado = verificarIntegridad(bd());
+  registrarBitacora(bd(), { actor: req.usuario, accion: 'verifica_integridad', detalle: {
+    bitacora_ok: resultado.bitacora.ok, checadas_ok: resultado.checadas.ok }, ip: ipDe(req) });
+  res.json(resultado);
+});
+
+// ---------- Respaldos ----------
+r.get('/respaldos', requiere('admin'), (req, res) => {
+  const dir = path.join(config.dataDir, 'respaldos');
+  const lista = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.db')).sort().reverse()
+    .map((f) => ({ archivo: f, bytes: fs.statSync(path.join(dir, f)).size })) : [];
+  res.json(lista);
+});
+
+r.post('/respaldos', requiere('admin'), (req, res) => {
+  const archivo = crearRespaldo(bd());
+  registrarBitacora(bd(), { actor: req.usuario, accion: 'crea_respaldo', detalle: { archivo: path.basename(archivo) }, ip: ipDe(req) });
+  res.status(201).json({ archivo: path.basename(archivo) });
+});
+
+r.get('/respaldos/:archivo', requiere('admin'), (req, res) => {
+  const nombre = req.params.archivo;
+  if (!/^asistencia_[0-9T\-]+\.db$/.test(nombre)) falla(400, 'Archivo no válido.');
+  const ruta = path.join(config.dataDir, 'respaldos', nombre);
+  if (!fs.existsSync(ruta)) falla(404, 'Respaldo no encontrado.');
+  registrarBitacora(bd(), { actor: req.usuario, accion: 'descarga_respaldo', detalle: { archivo: nombre }, ip: ipDe(req) });
+  res.download(ruta, nombre);
+});
+
+export default r;

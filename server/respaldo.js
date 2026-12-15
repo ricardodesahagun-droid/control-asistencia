@@ -1,0 +1,36 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+
+/** Crea una copia consistente de la base de datos (VACUUM INTO) y conserva solo los N respaldos más recientes. */
+export function crearRespaldo(db) {
+  const dir = path.join(config.dataDir, 'respaldos');
+  fs.mkdirSync(dir, { recursive: true });
+  const sello = new Date().toISOString().replace(/[:.]/g, '-').replace('Z', '');
+  const destino = path.join(dir, `asistencia_${sello}.db`);
+  db.prepare('VACUUM INTO ?').run(destino);
+  const archivos = fs.readdirSync(dir).filter((f) => /^asistencia_.*\.db$/.test(f)).sort();
+  for (const viejo of archivos.slice(0, Math.max(0, archivos.length - config.respaldosConservar))) {
+    fs.unlinkSync(path.join(dir, viejo));
+  }
+  return destino;
+}
+
+/** Programa un respaldo diario a la hora configurada (HH:MM, hora del servidor) */
+export function programarRespaldos(db, log = console) {
+  const [hh, mm] = config.respaldoHora.split(':').map(Number);
+  const siguiente = () => {
+    const ahora = new Date();
+    const t = new Date(ahora);
+    t.setHours(hh, mm, 0, 0);
+    if (t <= ahora) t.setDate(t.getDate() + 1);
+    return t - ahora;
+  };
+  const ciclo = () => {
+    setTimeout(() => {
+      try { log.info?.(`Respaldo creado: ${crearRespaldo(db)}`); } catch (e) { log.error?.('Error al crear respaldo', e); }
+      ciclo();
+    }, siguiente()).unref();
+  };
+  ciclo();
+}

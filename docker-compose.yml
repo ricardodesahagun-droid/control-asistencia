@@ -1,0 +1,38 @@
+# Instalación de producción: la app detrás de Caddy, que obtiene el certificado HTTPS automáticamente.
+# 1) Copie .env.example a .env y ponga su dominio en DOMINIO.
+# 2) Apunte el DNS del dominio a este servidor (puertos 80 y 443 abiertos).
+# 3) docker compose up -d
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: "1"
+      PORT: "3000"
+      TZ: ${TZ:-America/Mexico_City}
+      RESPALDO_HORA: ${RESPALDO_HORA:-03:00}
+      RESPALDOS_CONSERVAR: ${RESPALDOS_CONSERVAR:-30}
+    volumes:
+      - datos:/app/data   # base de datos y respaldos
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?Defina DOMINIO en el archivo .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  datos:
+  caddy_data:
+  caddy_config:

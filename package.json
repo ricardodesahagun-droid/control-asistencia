@@ -1,0 +1,44 @@
+{
+  "name": "control-asistencia",
+  "version": "1.0.0",
+  "description": "Sistema libre de control de asistencia y registro electrónico de jornada laboral (LFT art. 132 fr. XXXIV) con checado móvil por GPS.",
+  "type": "module",
+  "main": "server/index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricardodesahagun-droid/control-asistencia.git"
+  },
+  "homepage": "https://github.com/ricardodesahagun-droid/control-asistencia#readme",
+  "bugs": {
+    "url": "https://github.com/ricardodesahagun-droid/control-asistencia/issues"
+  },
+  "keywords": [
+    "control de asistencia",
+    "registro de jornada",
+    "LFT",
+    "STPS",
+    "México",
+    "GPS",
+    "home office",
+    "recursos humanos"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "demo": "node scripts/datos-demo.js",
+    "crear-admin": "node scripts/crear-admin.js",
+    "respaldo": "node scripts/respaldo.js",
+    "verificar": "node scripts/verificar-integridad.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.1.0",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "leaflet": "^1.9.4"
+  }
+}

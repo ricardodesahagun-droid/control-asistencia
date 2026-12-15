@@ -1,0 +1,58 @@
+// Textos base. Cada empresa debe revisarlos con su asesor legal y ajustarlos en Configuración.
+
+export const AVISO_PRIVACIDAD = `AVISO DE PRIVACIDAD INTEGRAL PARA TRABAJADORES
+
+{{EMPRESA}}, con domicilio en {{DOMICILIO}}, es responsable del tratamiento de sus datos personales conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.
+
+DATOS QUE SE RECABAN
+- Identificación: nombre, número de empleado, puesto y, en su caso, CURP.
+- Registro de jornada: fecha y hora de entrada y salida, y lugar del registro (centro de trabajo, en ruta o domicilio de teletrabajo).
+- Solo para personal en home office: el domicilio donde realiza el teletrabajo, que se usa únicamente para validar que el registro se hace desde ahí.
+- Ubicación geográfica (GPS) ÚNICAMENTE en el momento en que usted registra su entrada o salida. El sistema NO rastrea su ubicación en ningún otro momento.
+- Datos técnicos del registro: dirección IP y tipo de dispositivo/navegador.
+No se recaban datos biométricos.
+
+FINALIDADES
+1. Cumplir la obligación de registrar electrónicamente la jornada laboral (artículo 132, fracción XXXIV, de la Ley Federal del Trabajo) y entregar dichos registros a la autoridad laboral cuando los solicite.
+2. Verificar que el registro se realice en el lugar de trabajo acordado: el centro de trabajo asignado o, en teletrabajo, el domicilio registrado. Para personal en ruta (choferes, reparto, ventas de campo), documentar dónde inicia y termina la jornada.
+3. Administrar asistencia, incidencias, horas extraordinarias y nómina.
+
+TRANSFERENCIAS
+Sus datos podrán ser entregados a la Secretaría del Trabajo y Previsión Social, autoridades jurisdiccionales y demás autoridades competentes cuando lo requieran conforme a la ley.
+
+MEDIDAS DE SEGURIDAD
+Acceso restringido por roles, contraseñas cifradas, conexión cifrada (HTTPS), registros inalterables con bitácora de auditoría y respaldos periódicos.
+
+DERECHOS ARCO
+Usted puede ejercer sus derechos de Acceso, Rectificación, Cancelación y Oposición dirigiendo una solicitud al área de Recursos Humanos. Los registros de jornada no podrán cancelarse mientras exista la obligación legal de conservarlos.
+
+CAMBIOS AL AVISO
+Cualquier cambio a este aviso le será notificado a través de este mismo sistema y se le solicitará aceptarlo nuevamente.`;
+
+export const ACUERDO_REGISTRO = `ACUERDO SOBRE EL MECANISMO DE REGISTRO ELECTRÓNICO DE LA JORNADA
+
+Que celebran {{EMPRESA}} ("la Empresa") y el trabajador que acepta electrónicamente el presente documento ("el Trabajador"), con fundamento en el artículo 132, fracción XXXIV, de la Ley Federal del Trabajo.
+
+PRIMERA. Mecanismo. Las partes acuerdan que el registro de la hora de inicio y de terminación de la jornada se realizará mediante este sistema electrónico, desde el dispositivo móvil del Trabajador, con su número de empleado y contraseña personal e intransferible, capturando la ubicación GPS únicamente en el momento del registro. La modalidad del Trabajador (presencial, en ruta o home office) queda indicada en el sistema; en home office la ubicación se compara con el domicilio de teletrabajo acordado.
+
+SEGUNDA. Hora oficial. La fecha y hora de cada registro es la del servidor del sistema, no la del dispositivo del Trabajador.
+
+TERCERA. Inalterabilidad. Los registros no pueden borrarse ni modificarse. Cualquier corrección se realiza mediante una solicitud justificada que conserva el registro original e indica quién la autorizó, cuándo y por qué.
+
+CUARTA. Consulta. El Trabajador puede consultar en todo momento su historial de registros y jornadas en el propio sistema, y solicitar las correcciones que procedan.
+
+QUINTA. Omisiones. Si por falla del sistema o del dispositivo no fuera posible registrar, el Trabajador deberá informarlo a su supervisor o a Recursos Humanos a la brevedad para que se documente la corrección.
+
+SEXTA. Confidencialidad. El Trabajador se obliga a no compartir su contraseña. El registro realizado con sus credenciales se presume realizado por él.
+
+SÉPTIMA. Teletrabajo. Para el Trabajador en home office, el registro de entrada y salida delimita su jornada y sirve también para respetar su derecho a la desconexión al término de ella (artículo 330-E de la Ley Federal del Trabajo).
+
+OCTAVA. Valor probatorio. Las partes reconocen que los registros generados conforme a este acuerdo constituyen el registro electrónico de la jornada previsto en la Ley Federal del Trabajo.
+
+La aceptación electrónica de este acuerdo queda registrada con fecha, hora, dirección IP y versión del documento.`;
+
+export function rellenar(texto, empresa) {
+  return texto
+    .replaceAll('{{EMPRESA}}', empresa.nombre || '[NOMBRE DE LA EMPRESA]')
+    .replaceAll('{{DOMICILIO}}', empresa.domicilio || '[DOMICILIO]');
+}

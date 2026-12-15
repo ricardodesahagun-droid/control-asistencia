@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Reportar un problema de seguridad
+    url: https://github.com/ricardodesahagun-droid/control-asistencia/security/advisories/new
+    about: Repórtelo en privado, no en un reporte público.
