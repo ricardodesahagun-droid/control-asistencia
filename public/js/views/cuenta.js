@@ -18,7 +18,7 @@ export async function mostrar(raiz, { estado, recargarSesion, enrutar, ir }) {
         </dl>`}
       <form id="form-pw" class="formulario tarjeta" novalidate>
         <h2>Cambiar contraseña</h2>
-        <label>Contraseña actual <input type="password" name="actual" required autocomplete="current-password"></label>
+        ${forzado ? '' : html`<label>Contraseña actual <input type="password" name="actual" required autocomplete="current-password"></label>`}
         <label>Nueva contraseña <input type="password" name="nueva" required minlength="8" autocomplete="new-password">
           <small>Al menos 8 caracteres, con letras y números. No la comparta con nadie.</small></label>
         <label>Repita la nueva contraseña <input type="password" name="nueva2" required autocomplete="new-password"></label>
@@ -56,7 +56,7 @@ export async function mostrar(raiz, { estado, recargarSesion, enrutar, ir }) {
     err.hidden = true;
     if (form.nueva.value !== form.nueva2.value) { err.textContent = 'Las contraseñas nuevas no coinciden.'; err.hidden = false; return; }
     try {
-      await api('/auth/cambiar-password', { metodo: 'POST', datos: { actual: form.actual.value, nueva: form.nueva.value } });
+      await api('/auth/cambiar-password', { metodo: 'POST', datos: { actual: form.actual?.value, nueva: form.nueva.value } });
       aviso('Contraseña actualizada.');
       form.reset();
       if (forzado) { await recargarSesion(); ir(''); enrutar(); }

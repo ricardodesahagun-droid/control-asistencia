@@ -120,11 +120,13 @@ r.get('/auth/yo', (req, res) => {
 r.post('/auth/cambiar-password', requiere(), limitarIntentos({ max: 20 }), (req, res) => {
   const db = bd();
   const emp = db.prepare('SELECT * FROM empleados WHERE id = ?').get(req.usuario.id);
-  if (!verificarPassword(String(req.body?.actual || ''), emp.password_hash)) falla(400, 'La contraseña actual es incorrecta.');
+  // Si el sistema exige el cambio (primer ingreso o contraseña restablecida), la persona acaba de entrar con la
+  // contraseña temporal: no se le pide de nuevo. En un cambio voluntario sí, por si alguien toma un celular desbloqueado.
+  if (!emp.debe_cambiar_pw && !verificarPassword(String(req.body?.actual || ''), emp.password_hash)) falla(400, 'La contraseña actual es incorrecta.');
   const nueva = req.body?.nueva;
   const err = validarPassword(nueva);
   if (err) falla(400, err);
-  if (nueva === req.body.actual) falla(400, 'La nueva contraseña debe ser distinta a la actual.');
+  if (verificarPassword(nueva, emp.password_hash)) falla(400, 'La nueva contraseña debe ser distinta a la actual.');
   db.prepare('UPDATE empleados SET password_hash = ?, debe_cambiar_pw = 0 WHERE id = ?').run(hashPassword(nueva), emp.id);
   cerrarSesionesDe(emp.id, req.sesion.tokenHash);
   registrarBitacora(db, { actor: req.usuario, accion: 'cambio_password', entidad: 'empleado', entidadId: emp.id, ip: ipDe(req) });

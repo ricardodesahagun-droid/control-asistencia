@@ -177,8 +177,14 @@ test('el trabajador debe cambiar contraseña y aceptar documentos antes de checa
   assert.equal((await guardia.entrar('G1', 'Inicial123')).status, 200);
   let r = await guardia.pedir('/checar/estado');
   assert.equal(r.cuerpo.codigo, 'CAMBIAR_PASSWORD');
-  r = await guardia.pedir('/auth/cambiar-password', { metodo: 'POST', datos: { actual: 'Inicial123', nueva: 'MiClave2026' } });
+  // Cambio exigido: no pide la contraseña actual, pero no acepta repetir la temporal.
+  r = await guardia.pedir('/auth/cambiar-password', { metodo: 'POST', datos: { nueva: 'Inicial123' } });
+  assert.equal(r.status, 400);
+  r = await guardia.pedir('/auth/cambiar-password', { metodo: 'POST', datos: { nueva: 'MiClave2026' } });
   assert.equal(r.status, 200);
+  // Cambio voluntario: sí pide la contraseña actual.
+  r = await guardia.pedir('/auth/cambiar-password', { metodo: 'POST', datos: { nueva: 'OtraClave2026' } });
+  assert.match(r.cuerpo.error, /actual es incorrecta/);
   r = await guardia.pedir('/checar', { metodo: 'POST', datos: { tipo: 'entrada', lat: 19.4326, lng: -99.1332, precision: 10 } });
   assert.equal(r.status, 403);
   r = await guardia.pedir('/consentimientos', { metodo: 'POST', datos: { documentos: ['aviso_privacidad', 'acuerdo_registro'] } });
