@@ -10,6 +10,11 @@ export function mostrar(raiz, alTerminar) {
           <h1>Configurar el sistema</h1>
           <p class="nota">Este paso se hace una sola vez. Después podrá cambiar todo en Configuración.</p>
           <fieldset>
+            <legend>Código de instalación</legend>
+            <label>Código <input name="codigo" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">
+              <small>Aparece en el registro del servidor, junto a la dirección del sistema. En Hostinger: Docker Manager → su proyecto → Registros. Con terminal: <code>docker compose logs app</code>. Así solo quien instaló el sistema puede crear la cuenta de administrador.</small></label>
+          </fieldset>
+          <fieldset>
             <legend>Empresa</legend>
             <label>Nombre o razón social <input name="empresa" required maxlength="150"></label>
             <div class="fila-campos">
@@ -45,7 +50,7 @@ export function mostrar(raiz, alTerminar) {
     </div>`);
   const form = $('#form-setup', raiz);
   const err = $('.error-form', form);
-  form.empresa.focus();
+  form.codigo.focus();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.hidden = true;

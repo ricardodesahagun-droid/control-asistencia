@@ -21,6 +21,7 @@ const { registrarBitacora, insertarChecada } = await import('../server/seguridad
 const { crearRespaldo, programarRespaldos } = await import('../server/respaldo.js');
 const { config } = await import('../server/config.js');
 const { numero } = await import('../server/http.js');
+const { codigoInstalacion } = await import('../server/codigo-instalacion.js');
 
 let servidor;
 let base;
@@ -99,11 +100,24 @@ const guardia = cliente();
 let idCentro;
 let idGuardia;
 
+test('configuración inicial: exige el código de instalación', async () => {
+  const intruso = cliente();
+  const datos = { empresa: 'Intruso', numero: 'x', nombre: 'X', password: 'Clave12345' };
+  for (const codigo of [undefined, '', 'AAAA-AAAA', codigoInstalacion().slice(0, 4)]) {
+    const r = await intruso.pedir('/setup', { metodo: 'POST', datos: { ...datos, codigo } });
+    assert.equal(r.status, 403, `código ${codigo}`);
+  }
+  const e = (await intruso.pedir('/setup/estado')).cuerpo;
+  assert.equal(e.necesitaSetup, true, 'ningún intento sin código crea la cuenta');
+});
+
 test('configuración inicial solo una vez', async () => {
-  const r = await admin.pedir('/setup', { metodo: 'POST', datos: { empresa: 'Prueba SA', industria: 'seguridad', numero: 'admin', nombre: 'Admin Prueba', password: 'Clave12345', zona_horaria: 'America/Mexico_City' } });
+  // El código se acepta en minúsculas y sin guion
+  const codigo = codigoInstalacion().toLowerCase().replace('-', '');
+  const r = await admin.pedir('/setup', { metodo: 'POST', datos: { codigo, empresa: 'Prueba SA', industria: 'seguridad', numero: 'admin', nombre: 'Admin Prueba', password: 'Clave12345', zona_horaria: 'America/Mexico_City' } });
   assert.equal(r.status, 201);
   const otra = cliente();
-  const r2 = await otra.pedir('/setup', { metodo: 'POST', datos: { empresa: 'X', numero: 'x', nombre: 'X', password: 'Clave12345' } });
+  const r2 = await otra.pedir('/setup', { metodo: 'POST', datos: { codigo: codigoInstalacion(), empresa: 'X', numero: 'x', nombre: 'X', password: 'Clave12345' } });
   assert.equal(r2.status, 409);
   await admin.refrescarCsrf();
 });

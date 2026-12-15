@@ -11,7 +11,25 @@ Esta guía es para la persona que instalará el sistema en la empresa (área de 
 
 > **¿Por qué HTTPS?** Los navegadores solo entregan la ubicación GPS a sitios seguros. Sin HTTPS, el personal no podrá checar desde su celular.
 
-## 2. Instalación con Docker (recomendada)
+## 2. Instalación desde un panel, sin terminal (Hostinger)
+
+Probada en un VPS de Hostinger (plan KVM 1). No necesita escribir comandos ni comprar un dominio.
+
+1. Contrate un VPS. Al elegir el sistema, vaya a la pestaña **Aplicación** y elija **Ubuntu 24.04 with Docker**. No elija "Docker and Traefik": Traefik ocupa los puertos 80 y 443 que necesita este sistema. Si no aparece, elija **Ubuntu 24.04** en la pestaña Sistema operativo.
+2. Guarde la contraseña de root en un lugar seguro. La clave SSH y el escáner de malware son opcionales.
+3. Cuando el VPS esté listo, entre a **Administrar VPS → Docker Manager → Compose → Compose from URL**. Escriba:
+   - URL: `https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docker-compose.yml`
+   - Nombre del proyecto: `asistencia`
+   - Para usar su propio dominio, agregue la variable `DOMINIO=asistencia.miempresa.com` (antes, apunte el DNS a la IP del VPS). Sin ella, el sistema usa una dirección gratuita con la IP del servidor.
+4. Dé clic en **Deploy**. En menos de un minuto, en los **registros** del proyecto aparecen dos avisos: la dirección del sistema (`Su sistema de asistencia está en: https://…sslip.io`) y el **código de instalación**.
+5. Abra la dirección, escriba el código y complete la configuración inicial. **Hágalo en cuanto termine la instalación**: el código impide que otra persona cree la cuenta de administrador, pero conviene no dejar el sistema sin configurar.
+6. Recomendado: en la sección **Firewall** del panel del VPS, cree reglas para aceptar solo los puertos 22 (SSH), 80 (HTTP) y 443 (HTTPS, TCP y UDP), y actívela.
+
+Para actualizar, en Docker Manager elija el proyecto y la opción de actualizar (descarga la imagen nueva y conserva los datos).
+
+Si usa otro proveedor con un panel que instale proyectos de Docker Compose desde una URL, los pasos son los mismos.
+
+## 2b. Instalación con Docker desde la terminal
 
 No necesita descargar el código: solo un archivo de configuración. El sistema se descarga ya listo desde GitHub.
 
@@ -32,7 +50,7 @@ echo "DOMINIO=asistencia.miempresa.com" > .env
 
 Si ya había arrancado sin dominio, cree el `.env` y ejecute `docker compose up -d` otra vez. Los datos se conservan; solo cambia la dirección, y el personal tendrá que volver a agregarla a su pantalla de inicio.
 
-Caddy obtiene y renueva el certificado HTTPS automáticamente. Abra la dirección del sistema y complete la configuración inicial: nombre de la empresa, giro, zona horaria y la cuenta del administrador.
+Caddy obtiene y renueva el certificado HTTPS automáticamente. Abra la dirección del sistema y complete la configuración inicial: nombre de la empresa, giro, zona horaria y la cuenta del administrador. La pantalla pide el **código de instalación**, que aparece con `docker compose logs app`; así nadie más puede crear la cuenta de administrador si encuentra la dirección antes que usted. El código cambia cada vez que el servidor se reinicia (o puede fijarlo con la variable `CODIGO_INSTALACION`).
 
 Los datos (base de datos y respaldos) quedan en el volumen de Docker `datos`, que se conserva aunque actualice o reinicie los contenedores. Sin Docker, quedan en la carpeta `data/`.
 
@@ -108,6 +126,7 @@ Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que nin
 
 | Medida | Detalle |
 |---|---|
+| Instalación | La configuración inicial pide un código de un solo uso que solo aparece en el registro del servidor, para que nadie más pueda crear la cuenta de administrador. |
 | Contraseñas | Cifradas con scrypt y sal única. Mínimo 8 caracteres con letras y números. Cambio obligatorio en el primer ingreso. |
 | Fuerza bruta | Bloqueo de la cuenta tras 5 intentos fallidos (15 min) y límite de intentos por IP. El mensaje de error es el mismo si el usuario no existe, si la contraseña es incorrecta o si la cuenta está bloqueada. |
 | Sesiones | Cookie `HttpOnly`, `Secure` y `SameSite=Strict`; caducan por inactividad (30 min administración, 12 h trabajadores). Se cierran al cambiar la contraseña o el perfil. |
