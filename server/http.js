@@ -25,6 +25,9 @@ export function texto(v, { requerido = false, max = 200, min = 0, nombre = 'camp
 }
 
 export function numero(v, { requerido = false, min = -Infinity, max = Infinity, entero = false, nombre = 'valor' } = {}) {
+  // Solo números o texto con un número: evita que false, [] o "   " se conviertan en 0
+  if (typeof v !== 'number' && typeof v !== 'string' && v !== undefined && v !== null) falla(400, `El ${nombre} no es válido.`);
+  if (typeof v === 'string') v = v.trim();
   if (v === undefined || v === null || v === '') {
     if (requerido) falla(400, `El ${nombre} es obligatorio.`);
     return null;

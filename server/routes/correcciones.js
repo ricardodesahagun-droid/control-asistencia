@@ -96,6 +96,8 @@ r.post('/correcciones/:id/resolver', requiere(...STAFF), (req, res) => {
   if (!c) falla(404, 'Solicitud no encontrada.');
   puedeVerEmpleado(u, c.empleado_id);
   if (c.empleado_id === u.id) falla(403, 'No puede resolver correcciones de sus propios registros.');
+  // Control dual: quien solicita una corrección no puede ser quien la autoriza
+  if (c.solicitado_por === u.id) falla(403, 'No puede resolver una corrección que usted solicitó. Debe autorizarla otra persona.');
   if (c.estatus !== 'pendiente') falla(409, 'La solicitud ya fue resuelta.');
 
   transaccion(db, () => {

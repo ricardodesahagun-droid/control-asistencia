@@ -30,12 +30,12 @@ export async function mostrar(raiz, { estado }) {
             </div>
             <p class="motivo">${c.motivo}</p>
             <p class="tenue pequeno">Solicitó ${c.solicitado_por_nombre} el ${c.solicitado_local}${c.resuelto_por_nombre ? `. Resolvió ${c.resuelto_por_nombre} el ${c.resuelto_local}` : ''}${c.comentario ? `: ${c.comentario}` : ''}</p>
-            ${c.estatus === 'pendiente' && c.empleado_id !== estado.usuario.id ? html`
+            ${c.estatus === 'pendiente' && c.empleado_id !== estado.usuario.id && c.solicitado_por !== estado.usuario.id ? html`
               <div class="acciones-linea">
                 <button class="btn secundario" data-resolver="${c.id}" data-aprobar="0">Rechazar</button>
                 <button class="btn primario" data-resolver="${c.id}" data-aprobar="1">Aprobar</button>
               </div>` : ''}
-            ${c.estatus === 'pendiente' && c.empleado_id === estado.usuario.id ? html`<p class="tenue pequeno">Otra persona autorizada debe resolver esta solicitud.</p>` : ''}
+            ${c.estatus === 'pendiente' && (c.empleado_id === estado.usuario.id || c.solicitado_por === estado.usuario.id) ? html`<p class="tenue pequeno">Otra persona autorizada debe resolver esta solicitud.</p>` : ''}
           </li>`)}</ul>` : vacio(estatus === 'pendiente' ? 'No hay correcciones por revisar.' : 'No hay solicitudes en esta lista.')}
       </section>`);
 

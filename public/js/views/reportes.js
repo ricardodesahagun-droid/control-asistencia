@@ -194,7 +194,7 @@ export async function mostrar(raiz, { estado }) {
         <tbody>${d.filas.map((c) => html`<tr>
           <td class="num">${c.id}</td><td class="num">${c.local}</td><td><b>${c.nombre}</b><small>${c.numero}</small></td><td>${c.tipo}</td>
           <td>${c.centro || '—'}${c.dentro_geocerca === 0 ? html`<small class="ambar-txt">fuera, a ${Math.round(c.distancia_m)} m</small>` : ''}</td>
-          <td>${c.lat != null ? html`<a class="enlace" href="https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lng}#map=18/${c.lat}/${c.lng}" target="_blank" rel="noopener noreferrer">${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</a>` : '—'}</td>
+          <td>${c.lat != null ? html`<a class="enlace" href="https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lng}#map=18/${c.lat}/${c.lng}" target="_blank" rel="noopener noreferrer">${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</a>` : c.lugar === 'domicilio' ? html`<span class="tenue">Domicilio (reservado)</span>` : '—'}</td>
           <td class="num">${c.precision_m != null ? `±${Math.round(c.precision_m)} m` : '—'}</td>
           <td>${c.origen === 'correccion' ? html`<span class="chip violeta">manual</span><small>${c.registrado_por_nombre}</small>` : 'celular'}${c.correccion ? html`<small>${c.correccion.replace('aprobada:', 'corrección ')}</small>` : ''}</td>
           <td class="hash" title="${c.hash}">${c.hash.slice(0, 12)}</td>

@@ -1,4 +1,5 @@
 // Ayudas para mapas con Leaflet + OpenStreetMap
+import { esc } from '../ui.js';
 export const CENTRO_MX = [19.4326, -99.1332];
 
 export function crearMapa(el, { centro = CENTRO_MX, zoom = 11 } = {}) {
@@ -16,7 +17,7 @@ export function crearMapa(el, { centro = CENTRO_MX, zoom = 11 } = {}) {
 }
 
 export function marcador(lat, lng, texto, clase = '') {
-  const icon = L.divIcon({ className: `marcador ${clase}`, html: `<span>${texto}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+  const icon = L.divIcon({ className: `marcador ${esc(clase)}`, html: `<span>${esc(texto)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
   return L.marker([lat, lng], { icon });
 }
 

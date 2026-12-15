@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import { esHora } from './services/tiempo.js';
 
 /** Crea una copia consistente de la base de datos (VACUUM INTO) y conserva solo los N respaldos más recientes. */
 export function crearRespaldo(db) {
@@ -18,7 +19,12 @@ export function crearRespaldo(db) {
 
 /** Programa un respaldo diario a la hora configurada (HH:MM, hora del servidor) */
 export function programarRespaldos(db, log = console) {
-  const [hh, mm] = config.respaldoHora.split(':').map(Number);
+  let hora = config.respaldoHora;
+  if (!esHora(hora)) {
+    log.warn?.(`RESPALDO_HORA="${hora}" no es válida (use HH:MM, por ejemplo 03:00). Se usará 03:00.`);
+    hora = '03:00';
+  }
+  const [hh, mm] = hora.split(':').map(Number);
   const siguiente = () => {
     const ahora = new Date();
     const t = new Date(ahora);

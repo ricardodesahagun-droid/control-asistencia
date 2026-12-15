@@ -89,7 +89,10 @@ export async function mostrar(raiz, { estado }) {
   function pintarGps() {
     const g = evaluarGeo();
     dial.dataset.geo = g.estado === 'sin-centro' ? 'dentro' : g.estado;
-    const bloqueado = info.exigir_geocerca && (g.estado === 'fuera' || g.baja || g.estado === 'error' || g.estado === 'buscando');
+    // Igual que el servidor: la zona obligatoria (y la precisión mínima) no aplica a choferes en ruta ni a quien no tiene zona.
+    const zonaObligatoria = info.exigir_geocerca && info.modalidad !== 'ruta' && g.estado !== 'sin-centro';
+    const bloqueado = (info.exigir_geocerca && (g.estado === 'error' || g.estado === 'buscando'))
+      || (zonaObligatoria && (g.estado === 'fuera' || g.baja));
     dial.disabled = enviando || g.estado === 'error' || (info.exigir_geocerca && bloqueado);
     let cuerpo;
     if (g.estado === 'error') cuerpo = html`<p class="gps-msg rojo">${ico('alerta')}${g.texto}</p>

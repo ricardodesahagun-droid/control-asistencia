@@ -67,5 +67,12 @@ export function crearApp() {
   app.use(express.static(path.join(config.raiz, 'public'), { ...estatico, maxAge: 0 }));
   // SPA: cualquier otra ruta devuelve la aplicación
   app.get(/^\/(?!api|vendor).*/, (req, res) => res.sendFile(path.join(config.raiz, 'public', 'index.html')));
+  // Errores fuera de /api (por ejemplo, una dirección mal formada): sin detalles internos, aunque no se use NODE_ENV=production
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error(err);
+    res.status(status).type('text/plain').send(status === 500 ? 'Error interno del servidor.' : 'Solicitud no válida.');
+  });
   return app;
 }

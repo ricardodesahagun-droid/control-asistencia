@@ -65,15 +65,17 @@ r.post('/auth/login', limitarIntentos({ max: 20 }), (req, res) => {
   const numero = texto(req.body?.numero, { requerido: true, max: 30, nombre: 'número de empleado' });
   const password = typeof req.body?.password === 'string' ? req.body.password.slice(0, 128) : '';
   const emp = db.prepare('SELECT * FROM empleados WHERE numero = ?').get(numero);
-  const generico = 'Número de empleado o contraseña incorrectos.';
+  // Un solo mensaje para usuario inexistente, contraseña incorrecta o cuenta bloqueada: no revela qué cuentas existen.
+  const generico = `Número de empleado o contraseña incorrectos. Tras ${config.intentosMaximos} intentos fallidos la cuenta se bloquea ${config.bloqueoMin} minutos.`;
 
   if (!emp) {
     verificarPassword(password, HASH_FICTICIO); // mismo tiempo de respuesta
     return res.status(401).json({ error: generico });
   }
   if (emp.bloqueado_hasta && Date.parse(emp.bloqueado_hasta) > Date.now()) {
-    const min = Math.ceil((Date.parse(emp.bloqueado_hasta) - Date.now()) / 60000);
-    return res.status(423).json({ error: `Cuenta bloqueada temporalmente por intentos fallidos. Intente en ${min} min.` });
+    // Durante el bloqueo no se evalúa la contraseña (no sirve para adivinarla) y la respuesta es la misma que con una incorrecta
+    verificarPassword(password, HASH_FICTICIO);
+    return res.status(401).json({ error: generico });
   }
   const ok = verificarPassword(password, emp.password_hash);
   if (!ok || !emp.activo) {
@@ -84,7 +86,8 @@ r.post('/auth/login', limitarIntentos({ max: 20 }), (req, res) => {
         bloquear ? 0 : n, bloquear ? new Date(Date.now() + config.bloqueoMin * 60000).toISOString() : null, emp.id);
       registrarBitacora(db, { actor: emp, accion: bloquear ? 'cuenta_bloqueada' : 'login_fallido', entidad: 'empleado', entidadId: emp.id, ip: ipDe(req) });
     }
-    return res.status(401).json({ error: emp.activo ? generico : 'La cuenta está dada de baja.' });
+    // Solo con la contraseña correcta se informa que la cuenta está dada de baja
+    return res.status(401).json({ error: ok ? 'La cuenta está dada de baja.' : generico });
   }
   db.prepare('UPDATE empleados SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?').run(emp.id);
   registrarBitacora(db, { actor: emp, accion: 'login', entidad: 'empleado', entidadId: emp.id, ip: ipDe(req) });

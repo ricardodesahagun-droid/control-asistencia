@@ -67,6 +67,9 @@ export function emparejar(checadas) {
   return jornadas;
 }
 
+/** Minuto completo (sin segundos) de un instante, para que los cálculos coincidan con la hora que se muestra */
+const minutoDe = (v) => Math.floor(new Date(v).getTime() / 60000);
+
 const ref = (j) => new Date((j.entrada || j.salida).efectiva).getTime();
 
 /**
@@ -104,7 +107,9 @@ export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora =
       if (fecha < alta || !turnoTrabajaEn(turno, fecha)) continue;
       const inicio = localAUtc(fecha, turno.hora_inicio, tz);
       const fin = new Date(inicio.getTime() + turno.horas * H);
-      const idx = jornadas.findIndex((j, i) => !usadas.has(i) && ref(j) >= inicio - VENTANA_ANTES && ref(j) < fin.getTime());
+      // Si falta la entrada, la jornada se reconoce por su salida, que puede llegar hasta la gracia posterior al fin del turno.
+      const limite = (j) => (j.entrada ? fin.getTime() : fin.getTime() + GRACIA_SALIDA);
+      const idx = jornadas.findIndex((j, i) => !usadas.has(i) && ref(j) >= inicio - VENTANA_ANTES && ref(j) < limite(j));
       let j = null;
       if (idx >= 0) { usadas.add(idx); j = jornadas[idx]; }
       filas.push(construirFila({ emp, fecha, turno, inicio, fin, j, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
@@ -137,6 +142,7 @@ function vistaChecada(c, tz) {
     dentro_geocerca: c.dentro_geocerca,
     distancia_m: c.distancia_m == null ? null : Math.round(c.distancia_m),
     precision_m: c.precision_m == null ? null : Math.round(c.precision_m),
+    lugar: c.lugar ?? null,
     lat: c.lat,
     lng: c.lng,
   };
@@ -152,11 +158,12 @@ function construirFila({ emp, fecha, turno, inicio, fin, j, justificacion, tz, t
   let extra = 0;
   let estado = 'ok';
 
+  // Los cálculos usan minutos completos, igual que las horas que se muestran (HH:MM, sin segundos)
   if (entrada && salida) {
-    minutos = Math.round((new Date(salida.utc) - new Date(entrada.utc)) / 60000);
+    minutos = minutoDe(salida.utc) - minutoDe(entrada.utc);
   }
   if (programado && entrada) {
-    const tarde = Math.round((new Date(entrada.utc) - inicio) / 60000);
+    const tarde = minutoDe(entrada.utc) - minutoDe(inicio);
     if (tarde > tolerancia) { retardo = tarde; inc.push('retardo'); }
   }
   if (programado && !j) {

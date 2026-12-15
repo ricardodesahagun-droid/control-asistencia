@@ -10,7 +10,7 @@ export async function mostrar(raiz, { estado, enrutar, ir }) {
     <section class="pagina estrecha documentos">
       ${pendientes.length ? html`
         <div class="banda-info">
-          <p>Antes de registrar su asistencia lea y acepte estos documentos. Su aceptación queda guardada con fecha y hora, y da validez legal a sus registros.</p>
+          <p>Antes de registrar su asistencia lea y acepte estos documentos. Su aceptación queda guardada con fecha y hora como constancia de que usted y la empresa acordaron este mecanismo de registro.</p>
         </div>` : html`<p class="nota">Ya aceptó la versión ${d.version} de ambos documentos.</p>`}
       ${['aviso_privacidad', 'acuerdo_registro'].map((doc) => html`
         <article class="documento">

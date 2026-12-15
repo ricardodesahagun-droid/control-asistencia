@@ -40,11 +40,36 @@ export const HASH_GENESIS = '0'.repeat(64);
 /** Representación canónica de los campos de una fila de la cadena */
 export const canonico = (campos) => JSON.stringify(campos);
 
+/**
+ * Ejecuta fn con el candado de escritura de la base de datos, para que nadie más lea el mismo "último sello"
+ * (por ejemplo, un script de consola corriendo junto al servidor). Si ya hay una transacción abierta, la aprovecha.
+ */
+function conCandado(db, fn) {
+  try {
+    db.exec('BEGIN IMMEDIATE');
+  } catch (e) {
+    if (/within a transaction/i.test(e.message)) return fn();
+    throw e;
+  }
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
 // ---- Bitácora encadenada ----
 const camposBitacora = (r) => [r.fecha, r.actor_id ?? null, r.actor ?? null, r.accion, r.entidad ?? null,
   r.entidad_id ?? null, r.detalle ?? null, r.ip ?? null];
 
-export function registrarBitacora(db, { actor, accion, entidad = null, entidadId = null, detalle = null, ip = null }) {
+export function registrarBitacora(db, datos) {
+  return conCandado(db, () => insertarBitacora(db, datos));
+}
+
+function insertarBitacora(db, { actor, accion, entidad = null, entidadId = null, detalle = null, ip = null }) {
   const prev = db.prepare('SELECT hash FROM bitacora ORDER BY id DESC LIMIT 1').get();
   const fila = {
     fecha: new Date().toISOString(),
@@ -71,6 +96,10 @@ const camposChecada = (c) => [c.empleado_id, c.tipo, c.fecha_hora, c.origen, c.c
   ...(c.lugar != null ? [c.lugar] : [])];
 
 export function insertarChecada(db, c) {
+  return conCandado(db, () => insertarChecadaSellada(db, c));
+}
+
+function insertarChecadaSellada(db, c) {
   const prev = db.prepare('SELECT hash FROM checadas ORDER BY id DESC LIMIT 1').get();
   const hashPrev = prev?.hash ?? HASH_GENESIS;
   const fila = { origen: 'movil', centro_id: null, lat: null, lng: null, precision_m: null, distancia_m: null,

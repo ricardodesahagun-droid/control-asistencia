@@ -100,7 +100,7 @@ r.post('/respaldos', requiere('admin'), (req, res) => {
 
 r.get('/respaldos/:archivo', requiere('admin'), (req, res) => {
   const nombre = req.params.archivo;
-  if (!/^asistencia_[0-9T\-]+\.db$/.test(nombre)) falla(400, 'Archivo no válido.');
+  if (!/^(asistencia|antes-de-actualizar)_[0-9T\-]+\.db$/.test(nombre)) falla(400, 'Archivo no válido.');
   const ruta = path.join(config.dataDir, 'respaldos', nombre);
   if (!fs.existsSync(ruta)) falla(404, 'Respaldo no encontrado.');
   registrarBitacora(bd(), { actor: req.usuario, accion: 'descarga_respaldo', detalle: { archivo: nombre }, ip: ipDe(req) });

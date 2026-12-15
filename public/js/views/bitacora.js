@@ -27,7 +27,9 @@ export async function mostrar(raiz, { estado }) {
         </article>
         ${esAdmin ? html`<article class="panel">
           <header><h2>Respaldos</h2></header>
-          <p class="nota">Se crea un respaldo automático cada día. Guarde copias fuera de este equipo.</p>
+          <p class="nota">Se crea un respaldo automático cada día. Guarde copias fuera de este equipo.
+            Los respaldos <b>no están cifrados</b> y contienen datos personales del personal: guárdelos en un lugar
+            protegido (por ejemplo, una carpeta o unidad cifrada) y no los envíe por correo ni mensajería.</p>
           <div id="respaldos"></div>
         </article>` : ''}
       </div>

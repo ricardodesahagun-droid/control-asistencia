@@ -68,7 +68,9 @@ r.post('/checar', requiere(), (req, res) => {
   const precisionMala = precision != null && precision > e.precision_max_m;
 
   // La geocerca obligatoria solo aplica a quien tiene una zona definida (centro o domicilio); a choferes en ruta, nunca.
-  if (e.exigir_geocerca && ub.lugar !== 'ruta') {
+  // Home office sin domicilio marcado: solo se guarda la ubicación.
+  const modalidad = emp.modalidad || 'presencial';
+  if (e.exigir_geocerca && modalidad !== 'ruta' && (ub.zona || modalidad === 'presencial')) {
     if (precisionMala) falla(422, `La precisión del GPS es baja (±${Math.round(precision)} m). Salga a un lugar abierto y vuelva a intentar.`);
     if (ub.dentro === false) {
       falla(422, `Está a ${Math.round(ub.distancia)} m de ${ub.zona.nombre}. Debe estar dentro de la zona permitida (${ub.zona.radio_m} m).`);

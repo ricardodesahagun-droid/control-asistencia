@@ -5,7 +5,7 @@
 
 Sistema libre y gratuito para llevar el **registro electrónico de la jornada laboral** que exige el artículo 132, fracción XXXIV, de la Ley Federal del Trabajo (reforma publicada en el DOF el 1 de mayo de 2026).
 
-Cada trabajador registra su entrada y su salida desde su celular, con su ubicación GPS. Recursos Humanos ve en tiempo real quién está trabajando, atiende las incidencias y genera los reportes que pide la autoridad. Ningún registro se puede borrar ni alterar sin dejar rastro.
+Cada trabajador registra su entrada y su salida desde su celular, con su ubicación GPS. Recursos Humanos ve en tiempo real quién está trabajando, atiende las incidencias y genera reportes listos para presentar a la autoridad. Ningún registro se puede borrar ni alterar sin dejar rastro.
 
 Sirve para cualquier giro y para tres formas de trabajar, que pueden convivir en la misma empresa:
 
@@ -38,7 +38,7 @@ También maneja turnos de 12 y 24 horas y turnos nocturnos.
 | Correcciones con trazabilidad | El registro original **nunca se modifica**. Toda corrección es una solicitud con motivo que otra persona autoriza; el reporte muestra el valor original, el nuevo, quién lo pidió y quién lo aprobó. |
 | Registros inalterables | La base de datos rechaza cualquier modificación o borrado de registros y de la bitácora. Además, cada registro lleva un sello SHA-256 encadenado: si alguien manipula el archivo directamente, la verificación de integridad lo detecta. |
 | Reportes para la autoridad | Jornadas por día, resumen por trabajador (semanal, quincenal, mensual, horas extra), ficha individual imprimible con firmas, registros originales con ubicación y correcciones realizadas. Exportables a Excel (CSV) y PDF. |
-| Acuerdo trabajador–empresa | Antes de su primer registro, cada trabajador acepta el aviso de privacidad y el acuerdo sobre el mecanismo de registro. La aceptación queda guardada con fecha, IP y versión del documento: es lo que da **valor de prueba plena** al registro. |
+| Acuerdo trabajador–empresa | Antes de su primer registro, cada trabajador acepta el aviso de privacidad y el acuerdo sobre el mecanismo de registro. La aceptación queda guardada con fecha, IP y versión del documento, como evidencia de que ambas partes acordaron el mecanismo de registro. El valor probatorio dependerá de las disposiciones que emita la STPS: revíselo con su asesor. |
 | Respaldo | Respaldo automático diario con rotación, más respaldos manuales descargables. |
 | Acceso por perfiles | Trabajador, Supervisor (solo sus centros), Recursos Humanos y Administrador. |
 
@@ -70,10 +70,13 @@ Para empezar con su propia empresa, borre la carpeta `data/` (o no ejecute `npm 
 
 ## Instalación para uso real
 
-El GPS de los celulares **solo funciona con HTTPS**. La forma más sencilla es con Docker, que incluye Caddy para obtener el certificado automáticamente:
+El GPS de los celulares **solo funciona con HTTPS**. La forma más sencilla es con Docker, que incluye Caddy para obtener el certificado automáticamente. No necesita descargar el código, solo dos archivos:
 
 ```bash
-cp .env.example .env      # escriba su dominio en DOMINIO
+mkdir control-asistencia && cd control-asistencia
+curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/Caddyfile
+echo "DOMINIO=asistencia.miempresa.com" > .env      # escriba aquí su dominio
 docker compose up -d
 ```
 
@@ -98,7 +101,7 @@ Vea la guía completa en [docs/INSTALACION.md](docs/INSTALACION.md): requisitos 
 
 ## Tecnología
 
-Node.js, Express y SQLite (incluido en Node, sin compilar nada). La interfaz es una aplicación web instalable en el celular (PWA), sin frameworks, con mapas de OpenStreetMap. Todo queda en el servidor de la empresa: ningún dato se envía a terceros, salvo las búsquedas de direcciones que RR. HH. hace al dibujar un centro de trabajo, que se consultan en OpenStreetMap.
+Node.js, Express y SQLite (incluido en Node, sin compilar nada). La interfaz es una aplicación web instalable en el celular (PWA), sin frameworks, con mapas de OpenStreetMap. Todo queda en el servidor de la empresa: ningún dato se envía a terceros, salvo dos consultas a OpenStreetMap: las imágenes del mapa (OpenStreetMap ve qué zona se está mostrando) y las búsquedas de direcciones que RR. HH. hace al ubicar un centro de trabajo o el domicilio de alguien en home office.
 
 ## Cómo participar
 

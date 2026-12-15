@@ -9,8 +9,8 @@ import { MODALIDADES } from '../services/geocerca.js';
 const r = Router();
 const ROLES = ['admin', 'rrhh', 'supervisor', 'empleado'];
 const sinHash = ({ password_hash, intentos_fallidos, ...resto }) => resto;
-// El domicilio de teletrabajo es dato personal: solo Administrador y RR. HH. lo ven.
-const sinDomicilio = ({ domicilio_direccion, domicilio_lat, domicilio_lng, domicilio_radio_m, ...resto }) => ({
+// El domicilio de teletrabajo y la CURP son datos personales: solo Administrador y RR. HH. los ven.
+const sinDomicilio = ({ domicilio_direccion, domicilio_lat, domicilio_lng, domicilio_radio_m, curp, ...resto }) => ({
   ...resto, tiene_domicilio: domicilio_lat != null });
 
 // ======================= EMPLEADOS =======================

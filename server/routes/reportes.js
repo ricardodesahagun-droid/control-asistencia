@@ -10,6 +10,15 @@ import { empresa } from './auth.js';
 const r = Router();
 const STAFF = ['admin', 'rrhh', 'supervisor'];
 
+// Privacidad: el domicilio de quien trabaja desde casa es dato personal. Solo Administración y RR. HH. ven las
+// coordenadas de los registros hechos ahí; el supervisor ve si fue dentro o fuera del domicilio y a qué distancia.
+const veDomicilio = (u) => ['admin', 'rrhh'].includes(u.rol);
+const sinCoordenadas = (c) => (c && c.lugar === 'domicilio' ? { ...c, lat: null, lng: null } : c);
+function protegerJornadas(u, filas) {
+  if (veDomicilio(u)) return filas;
+  return filas.map((f) => ({ ...f, entrada: sinCoordenadas(f.entrada), salida: sinCoordenadas(f.salida) }));
+}
+
 const NOMBRES_INC = {
   retardo: 'Retardo', falta: 'Falta', omision_entrada: 'Omisión de entrada', omision_salida: 'Omisión de salida',
   fuera_geocerca: 'Fuera de zona', horas_extra: 'Horas extra', jornada_excedida: 'Jornada excedida',
@@ -58,7 +67,7 @@ function auditarExportacion(req, tipo, extra) {
 // ---------- Jornadas (detalle diario) ----------
 r.get('/reportes/jornadas', requiere(...STAFF), (req, res) => {
   const { e, desde, hasta } = rango(req);
-  let filas = calcularJornadas(bd(), { empresa: e, empleados: empleadosFiltrados(req), desde, hasta });
+  let filas = protegerJornadas(req.usuario, calcularJornadas(bd(), { empresa: e, empleados: empleadosFiltrados(req), desde, hasta }));
   if (req.query.incidencia) filas = filas.filter((f) => f.incidencias.some((i) => i === req.query.incidencia || i.startsWith(req.query.incidencia)));
   if (req.query.formato === 'csv') {
     auditarExportacion(req, 'jornadas', { filas: filas.length });
@@ -120,7 +129,8 @@ r.get('/reportes/checadas', requiere(...STAFF), (req, res) => {
     LEFT JOIN empleados rp ON rp.id = c.registrado_por
     WHERE c.empleado_id IN (${empleados.map(() => '?').join(',')}) AND c.fecha_hora >= ? AND c.fecha_hora < ?
     ORDER BY c.fecha_hora`).all(...empleados.map((x) => x.id), ini, fin)
-    .map((c) => ({ ...c, local: (({ fecha, hora, segundos }) => `${fecha} ${hora}:${segundos}`)(partesLocales(c.fecha_hora, e.zona_horaria)) }));
+    .map((c) => ({ ...(veDomicilio(req.usuario) ? c : sinCoordenadas(c)),
+      local: (({ fecha, hora, segundos }) => `${fecha} ${hora}:${segundos}`)(partesLocales(c.fecha_hora, e.zona_horaria)) }));
   if (req.query.formato === 'csv') {
     auditarExportacion(req, 'checadas', { filas: filas.length });
     return enviarCsv(res, `registros_originales_${desde}_${hasta}`,
@@ -162,7 +172,7 @@ r.get('/dashboard', requiere(...STAFF), (req, res) => {
   const hoy = hoyLocal(e.zona_horaria);
   const ayer = sumarDias(hoy, -1);
   const empleados = empleadosFiltrados({ ...req, query: {} });
-  const todas = calcularJornadas(db, { empresa: e, empleados, desde: ayer, hasta: hoy });
+  const todas = protegerJornadas(req.usuario, calcularJornadas(db, { empresa: e, empleados, desde: ayer, hasta: hoy }));
   const filasHoy = todas.filter((f) => f.fecha === hoy);
   // "En servicio" incluye turnos nocturnos que empezaron ayer
   const enServicio = todas.filter((f) => f.estado === 'en_curso');

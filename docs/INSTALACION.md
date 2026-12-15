@@ -13,11 +13,13 @@ Esta guía es para la persona que instalará el sistema en la empresa (área de 
 
 ## 2. Instalación con Docker (recomendada)
 
+No necesita descargar el código: solo dos archivos de configuración. El sistema se descarga ya listo desde GitHub.
+
 ```bash
-git clone https://github.com/ricardodesahagun-droid/control-asistencia.git
-cd control-asistencia
-cp .env.example .env
-nano .env                 # DOMINIO=asistencia.miempresa.com
+mkdir control-asistencia && cd control-asistencia
+curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/Caddyfile
+echo "DOMINIO=asistencia.miempresa.com" > .env      # escriba aquí su dominio
 docker compose up -d
 ```
 
@@ -25,7 +27,11 @@ Caddy obtiene y renueva el certificado HTTPS automáticamente. Abra `https://asi
 
 Los datos (base de datos y respaldos) quedan en el volumen de Docker `datos`, que se conserva aunque actualice o reinicie los contenedores. Sin Docker, quedan en la carpeta `data/`.
 
+Opciones del archivo `.env` (todas opcionales salvo `DOMINIO`): `TZ` (zona horaria, por omisión `America/Mexico_City`), `RESPALDO_HORA` (por omisión `03:00`), `RESPALDOS_CONSERVAR` (por omisión `30`) y `VERSION`. Con `VERSION` sin definir, el sistema recibe las correcciones de la versión 1.x; para fijar una versión exacta escriba, por ejemplo, `VERSION=1.0.1`.
+
 ## 3. Instalación sin Docker
+
+Descargue el código (`git clone https://github.com/ricardodesahagun-droid/control-asistencia.git`) y, dentro de la carpeta:
 
 ```bash
 npm ci --omit=dev
@@ -57,14 +63,20 @@ En *Reportes*:
 - **Registros originales con ubicación**: cada registro con folio, hora exacta, coordenadas, precisión del GPS y sello de integridad.
 - **Correcciones realizadas**: qué se cambió, valor original, quién lo pidió, quién lo autorizó y por qué.
 
-Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que ningún registro fue alterado. Desde la consola del servidor: `npm run verificar`.
+Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que ningún registro fue alterado. Desde la consola del servidor: `npm run verificar` (con Docker: `docker compose exec app npm run verificar`). Guarde el total de registros y el último sello de cada verificación: si una verificación posterior muestra menos registros, alguien borró los más recientes.
 
 ## 7. Respaldos
 
 - Se crea uno automático cada día (por defecto a las 03:00) y se conservan los últimos 30. Puede descargarlos desde *Bitácora y respaldo*.
 - Con Docker, para copiarlos al servidor: `docker compose cp app:/app/data/respaldos ./respaldos`. Sin Docker están en `data/respaldos/`.
 - **Copie los respaldos fuera del servidor** con regularidad (otro equipo, almacenamiento en la nube de la empresa). Un respaldo que vive en el mismo disco no protege contra la pérdida del servidor.
-- Para restaurar, verifique antes el respaldo con `npm run verificar -- ruta/al/respaldo.db`. Luego:
+- **Los respaldos no están cifrados** y contienen datos personales (nombres, CURP, domicilios de home office, ubicaciones de cada registro). Guárdelos cifrados (por ejemplo, en una unidad con BitLocker o en un archivo comprimido con contraseña) y no los envíe por correo ni mensajería.
+- Al actualizar a una versión que cambia la estructura de la base de datos, el sistema guarda antes una copia llamada `antes-de-actualizar_….db` en la misma carpeta de respaldos.
+- Para restaurar, verifique antes el respaldo (la verificación lo abre en solo lectura y no lo modifica):
+  - Sin Docker: `npm run verificar -- ruta/al/respaldo.db`
+  - Con Docker: `docker compose cp respaldo.db app:/tmp/respaldo.db` y luego `docker compose exec app npm run verificar -- /tmp/respaldo.db`
+
+  Luego:
   - Sin Docker: detenga el sistema, borre `data/asistencia.db-wal` y `data/asistencia.db-shm` si existen, reemplace `data/asistencia.db` por el respaldo y vuelva a iniciar.
   - Con Docker:
     ```bash
@@ -80,7 +92,7 @@ Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que nin
 - Limite quién tiene acceso al servidor y a los datos (volumen `datos` o carpeta `data/`): ahí están los datos personales del personal.
 - Dé el perfil de Administrador al menor número de personas posible. Recursos Humanos no necesita ser administrador.
 - Dé de baja (no borre) a quien deje la empresa: sus registros se conservan y su acceso se bloquea.
-- Mantenga el sistema actualizado: `git pull && docker compose up -d --build`.
+- Mantenga el sistema actualizado: `docker compose pull && docker compose up -d` (sin Docker: `git pull && npm ci --omit=dev` y reinicie el servicio). Antes de actualizar, descargue un respaldo.
 - Si un administrador pierde su contraseña: `docker compose exec app npm run crear-admin -- admin "Nombre"`.
 
 ## 9. Medidas de seguridad incluidas
@@ -88,11 +100,11 @@ Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que nin
 | Medida | Detalle |
 |---|---|
 | Contraseñas | Cifradas con scrypt y sal única. Mínimo 8 caracteres con letras y números. Cambio obligatorio en el primer ingreso. |
-| Fuerza bruta | Bloqueo de la cuenta tras 5 intentos fallidos (15 min) y límite de intentos por IP. |
+| Fuerza bruta | Bloqueo de la cuenta tras 5 intentos fallidos (15 min) y límite de intentos por IP. El mensaje de error es el mismo si el usuario no existe, si la contraseña es incorrecta o si la cuenta está bloqueada. |
 | Sesiones | Cookie `HttpOnly`, `Secure` y `SameSite=Strict`; caducan por inactividad (30 min administración, 12 h trabajadores). Se cierran al cambiar la contraseña o el perfil. |
 | CSRF | Token por sesión y validación de origen en toda petición que modifica datos. |
 | Cabeceras | Política de seguridad de contenido estricta, sin scripts en línea, sin incrustación en otros sitios, HSTS con HTTPS. |
 | Permisos | Cada operación se valida en el servidor según el perfil; un supervisor solo ve a su personal. |
 | Datos | Consultas parametrizadas, validación de toda entrada, escape de toda salida, CSV protegido contra fórmulas maliciosas. |
-| Evidencia | Registros y bitácora inmodificables en la base de datos, con cadena de sellos SHA-256 verificable. |
-| Privacidad | Sin biométricos. La ubicación solo se toma al momento de registrar, nunca de forma continua. |
+| Evidencia | Registros y bitácora inmodificables en la base de datos, con cadena de sellos SHA-256 verificable. Las correcciones requieren dos personas: quien las solicita no puede autorizarlas. |
+| Privacidad | Sin biométricos. La ubicación solo se toma al momento de registrar, nunca de forma continua. El supervisor no ve la CURP, el domicilio ni las coordenadas de los registros hechos en casa: solo si fueron dentro o fuera del domicilio y a qué distancia. Administración y RR. HH. sí los ven. |
