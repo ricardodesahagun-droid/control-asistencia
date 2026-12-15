@@ -2,6 +2,7 @@
   "name": "control-asistencia",
   "version": "1.0.0",
   "description": "Sistema libre de control de asistencia y registro electrónico de jornada laboral (LFT art. 132 fr. XXXIV) con checado móvil por GPS.",
+  "author": "Ricardo De Sahagun",
   "type": "module",
   "main": "server/index.js",
   "license": "MIT",
