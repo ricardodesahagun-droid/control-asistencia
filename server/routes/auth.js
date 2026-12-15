@@ -37,7 +37,7 @@ r.post('/setup', limitarIntentos({ max: 10 }), (req, res) => {
   const db = bd();
   const b = req.body || {};
   if (!codigoValido(b.codigo)) {
-    falla(403, 'El código de instalación no es correcto. Aparece en el registro del servidor: en Docker Manager de Hostinger, en los registros del proyecto; o con el comando docker compose logs app.');
+    falla(403, 'El código de instalación no es correcto. Aparece en el registro del servidor: en Hostinger, en Administrador de Docker → Proyectos → tres puntos (⋮) del proyecto → Ver registros; o con el comando docker compose logs app.');
   }
   const nombreEmpresa = texto(b.empresa, { requerido: true, max: 150, nombre: 'nombre de la empresa' });
   const industria = texto(b.industria, { max: 40 }) || 'general';

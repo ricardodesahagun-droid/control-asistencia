@@ -80,7 +80,7 @@ docker compose logs caddy | grep "está en"     # muestra la dirección del sist
 docker compose logs app | grep "Código"        # código para la configuración inicial
 ```
 
-¿Sin terminal? En un VPS de Hostinger se instala desde el panel (Docker Manager → Compose from URL). Vea los pasos en la [guía de instalación](docs/INSTALACION.md#2-instalación-desde-un-panel-sin-terminal-hostinger).
+¿Sin terminal? En un VPS de Hostinger se instala desde el panel ([hpanel.hostinger.com/vps](https://hpanel.hostinger.com/vps) → su servidor → Administrador de Docker → Componer → Componer desde URL). Vea los pasos en la [guía de instalación](docs/INSTALACION.md#2-instalación-desde-un-panel-sin-terminal-hostinger).
 
 Sin dominio, la dirección será del tipo `https://203-0-113-10.sslip.io`. Para usar su propio dominio, escriba `DOMINIO=asistencia.miempresa.com` en un archivo `.env` junto al `docker-compose.yml`.
 

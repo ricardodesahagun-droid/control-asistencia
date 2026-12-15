@@ -12,7 +12,7 @@ export function mostrar(raiz, alTerminar) {
           <fieldset>
             <legend>Código de instalación</legend>
             <label>Código <input name="codigo" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">
-              <small>Aparece en el registro del servidor, junto a la dirección del sistema. En Hostinger: Docker Manager → su proyecto → Registros. Con terminal: <code>docker compose logs app</code>. Así solo quien instaló el sistema puede crear la cuenta de administrador.</small></label>
+              <small>Aparece en el registro del servidor, junto a la dirección del sistema. En Hostinger: Administrador de Docker → Proyectos → tres puntos (⋮) de su proyecto → Ver registros. Con terminal: <code>docker compose logs app</code>. Así solo quien instaló el sistema puede crear la cuenta de administrador.</small></label>
           </fieldset>
           <fieldset>
             <legend>Empresa</legend>

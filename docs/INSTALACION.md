@@ -17,15 +17,16 @@ Probada en un VPS de Hostinger (plan KVM 1). No necesita escribir comandos ni co
 
 1. Contrate un VPS. Al elegir el sistema, vaya a la pestaña **Aplicación** y elija **Ubuntu 24.04 with Docker**. No elija "Docker and Traefik": Traefik ocupa los puertos 80 y 443 que necesita este sistema. Si no aparece, elija **Ubuntu 24.04** en la pestaña Sistema operativo.
 2. Guarde la contraseña de root en un lugar seguro. La clave SSH y el escáner de malware son opcionales.
-3. Cuando el VPS esté listo, entre a **Administrar VPS → Docker Manager → Compose → Compose from URL**. Escriba:
+3. Cuando el VPS esté listo, abra [hpanel.hostinger.com/vps](https://hpanel.hostinger.com/vps), elija su servidor y, en el menú de la izquierda, entre a **Administrador de Docker → Proyectos** (en inglés: *Docker Manager*). Dé clic en **Componer** (*Compose*) y elija **Componer desde URL** (*Compose from URL*). Escriba:
    - URL: `https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docker-compose.yml`
    - Nombre del proyecto: `asistencia`
-   - Para usar su propio dominio, agregue la variable `DOMINIO=asistencia.miempresa.com` (antes, apunte el DNS a la IP del VPS). Sin ella, el sistema usa una dirección gratuita con la IP del servidor.
-4. Dé clic en **Deploy**. En menos de un minuto, en los **registros** del proyecto aparecen dos avisos: la dirección del sistema (`Su sistema de asistencia está en: https://…sslip.io`) y el **código de instalación**.
+4. Dé clic en **Implementar** (*Deploy*). En menos de un minuto el proyecto aparece **En ejecución**. Dé clic en los tres puntos **⋮** junto a **Administrar** y elija **Ver registros**: ahí aparecen dos avisos: la dirección del sistema (`Su sistema de asistencia está en: https://…sslip.io`) y el **código de instalación**.
 5. Abra la dirección, escriba el código y complete la configuración inicial. **Hágalo en cuanto termine la instalación**: el código impide que otra persona cree la cuenta de administrador, pero conviene no dejar el sistema sin configurar.
-6. Recomendado: en la sección **Firewall** del panel del VPS, cree reglas para aceptar solo los puertos 22 (SSH), 80 (HTTP) y 443 (HTTPS, TCP y UDP), y actívela.
+6. Recomendado: en el menú del VPS, **Seguridad → Firewall**, cree reglas para aceptar solo los puertos 22 (SSH), 80 (HTTP) y 443 (HTTPS, TCP y UDP), y actívela.
 
-Para actualizar, en Docker Manager elija el proyecto y la opción de actualizar (descarga la imagen nueva y conserva los datos).
+Para actualizar, en **Administrador de Docker → Proyectos**, dé clic en los tres puntos **⋮** del proyecto y elija **Actualizar** (descarga la versión nueva y conserva los datos).
+
+El sistema queda en una dirección gratuita formada con la IP del servidor (vea *Sin dominio* en la sección 2b). Para cambiarla después por un dominio propio se necesita la **Consola web** del panel; vea *Con dominio propio* en la sección 2b.
 
 Si usa otro proveedor con un panel que instale proyectos de Docker Compose desde una URL, los pasos son los mismos.
 
