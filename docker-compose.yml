@@ -1,10 +1,14 @@
 # Instalación de producción: la app detrás de Caddy, que obtiene el certificado HTTPS automáticamente.
-# 1) Copie .env.example a .env y ponga su dominio en DOMINIO.
-# 2) Apunte el DNS del dominio a este servidor (puertos 80 y 443 abiertos).
+# No necesita el código: basta este archivo, el Caddyfile y un archivo .env (vea docs/INSTALACION.md).
+# 1) Apunte el DNS de su dominio a este servidor (puertos 80 y 443 abiertos).
+# 2) Cree el archivo .env con su dominio:  DOMINIO=asistencia.miempresa.com
 # 3) docker compose up -d
+# Para actualizar: docker compose pull && docker compose up -d
 services:
   app:
-    build: .
+    # La etiqueta "1" recibe todas las correcciones de la versión 1.x sin saltar a una versión mayor.
+    # Para fijar una versión exacta, ponga VERSION=1.0.1 en el archivo .env.
+    image: ghcr.io/ricardodesahagun-droid/control-asistencia:${VERSION:-1}
     restart: unless-stopped
     environment:
       COOKIE_SECURE: "true"
