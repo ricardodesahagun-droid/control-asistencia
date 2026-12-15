@@ -5,7 +5,7 @@ Esta guía es para la persona que instalará el sistema en la empresa (área de 
 ## 1. Qué necesita
 
 - Un servidor o VPS con Linux (1 CPU, 1 GB de RAM y 10 GB de disco alcanzan para varios cientos de trabajadores), o una PC de la empresa que esté siempre encendida.
-- Un dominio o subdominio, por ejemplo `asistencia.miempresa.com`, apuntando a la IP del servidor.
+- Opcional: un dominio o subdominio, por ejemplo `asistencia.miempresa.com`, apuntando a la IP del servidor. Sin dominio, el sistema usa una dirección gratuita basada en la IP del servidor (vea la sección 2).
 - Los puertos 80 y 443 abiertos hacia internet, para que los celulares del personal lleguen desde cualquier lugar.
 - Docker y Docker Compose.
 
@@ -13,21 +13,30 @@ Esta guía es para la persona que instalará el sistema en la empresa (área de 
 
 ## 2. Instalación con Docker (recomendada)
 
-No necesita descargar el código: solo dos archivos de configuración. El sistema se descarga ya listo desde GitHub.
+No necesita descargar el código: solo un archivo de configuración. El sistema se descarga ya listo desde GitHub.
 
 ```bash
 mkdir control-asistencia && cd control-asistencia
 curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/Caddyfile
-echo "DOMINIO=asistencia.miempresa.com" > .env      # escriba aquí su dominio
 docker compose up -d
+docker compose logs caddy | grep "está en"     # muestra la dirección del sistema
 ```
 
-Caddy obtiene y renueva el certificado HTTPS automáticamente. Abra `https://asistencia.miempresa.com` y complete la configuración inicial: nombre de la empresa, giro, zona horaria y la cuenta del administrador.
+**Sin dominio**, el sistema queda en una dirección como `https://203-0-113-10.sslip.io`, formada con la IP pública del servidor. [sslip.io](https://sslip.io) es un servicio gratuito que traduce ese nombre a la IP; para averiguar la IP, el sistema consulta una vez `api.ipify.org` (o `ifconfig.me`) al arrancar. Sirve para empezar el mismo día, pero la dirección cambia si cambia la IP del servidor.
+
+**Con dominio propio** (recomendado para uso permanente), apunte el DNS a la IP del servidor y, antes de `docker compose up -d`, cree el archivo `.env`:
+
+```bash
+echo "DOMINIO=asistencia.miempresa.com" > .env
+```
+
+Si ya había arrancado sin dominio, cree el `.env` y ejecute `docker compose up -d` otra vez. Los datos se conservan; solo cambia la dirección, y el personal tendrá que volver a agregarla a su pantalla de inicio.
+
+Caddy obtiene y renueva el certificado HTTPS automáticamente. Abra la dirección del sistema y complete la configuración inicial: nombre de la empresa, giro, zona horaria y la cuenta del administrador.
 
 Los datos (base de datos y respaldos) quedan en el volumen de Docker `datos`, que se conserva aunque actualice o reinicie los contenedores. Sin Docker, quedan en la carpeta `data/`.
 
-Opciones del archivo `.env` (todas opcionales salvo `DOMINIO`): `TZ` (zona horaria, por omisión `America/Mexico_City`), `RESPALDO_HORA` (por omisión `03:00`), `RESPALDOS_CONSERVAR` (por omisión `30`) y `VERSION`. Con `VERSION` sin definir, el sistema recibe las correcciones de la versión 1.x; para fijar una versión exacta escriba, por ejemplo, `VERSION=1.0.1`.
+Opciones del archivo `.env` (todas opcionales): `DOMINIO`, `TZ` (zona horaria, por omisión `America/Mexico_City`), `RESPALDO_HORA` (por omisión `03:00`), `RESPALDOS_CONSERVAR` (por omisión `30`) y `VERSION`. Con `VERSION` sin definir, el sistema recibe las correcciones de la versión 1.x; para fijar una versión exacta escriba, por ejemplo, `VERSION=1.0.1`.
 
 ## 3. Instalación sin Docker
 

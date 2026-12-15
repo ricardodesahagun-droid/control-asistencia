@@ -1,8 +1,9 @@
 # Instalación de producción: la app detrás de Caddy, que obtiene el certificado HTTPS automáticamente.
-# No necesita el código: basta este archivo, el Caddyfile y un archivo .env (vea docs/INSTALACION.md).
-# 1) Apunte el DNS de su dominio a este servidor (puertos 80 y 443 abiertos).
-# 2) Cree el archivo .env con su dominio:  DOMINIO=asistencia.miempresa.com
-# 3) docker compose up -d
+# Basta este archivo; no necesita el código (vea docs/INSTALACION.md). Los puertos 80 y 443 deben estar abiertos.
+# - Sin dominio: docker compose up -d. El sistema queda en https://<ip-del-servidor>.sslip.io
+#   (la dirección exacta aparece en el registro del servicio "caddy").
+# - Con dominio propio: apunte su DNS a este servidor y cree un archivo .env con
+#   DOMINIO=asistencia.miempresa.com antes de docker compose up -d.
 # Para actualizar: docker compose pull && docker compose up -d
 services:
   app:
@@ -30,9 +31,35 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMINIO: ${DOMINIO:?Defina DOMINIO en el archivo .env}
+      DOMINIO: ${DOMINIO:-}
+    # La configuración de Caddy se genera aquí mismo para que la instalación sea un solo archivo.
+    # Sin DOMINIO, se usa la IP pública del servidor con sslip.io (consulta a api.ipify.org o ifconfig.me).
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$DOMINIO" ]; then
+          IP=$$(wget -qO- -T 10 https://api.ipify.org 2>/dev/null || wget -qO- -T 10 https://ifconfig.me/ip 2>/dev/null)
+          if ! echo "$$IP" | grep -Eq '^[0-9]{1,3}([.][0-9]{1,3}){3}$$'; then
+            echo "No se pudo averiguar la IP pública del servidor. Defina DOMINIO en el archivo .env."
+            sleep 60; exit 1
+          fi
+          DOMINIO="$$(echo "$$IP" | tr . -).sslip.io"
+        fi
+        cat > /etc/caddy/Caddyfile <<EOF
+        $$DOMINIO {
+          encode zstd gzip
+          reverse_proxy app:3000
+          header -Server
+          log {
+            output stdout
+          }
+        }
+        EOF
+        echo "=================================================================="
+        echo " Su sistema de asistencia está en:  https://$$DOMINIO"
+        echo "=================================================================="
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
 

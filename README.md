@@ -70,15 +70,16 @@ Para empezar con su propia empresa, borre la carpeta `data/` (o no ejecute `npm 
 
 ## Instalación para uso real
 
-El GPS de los celulares **solo funciona con HTTPS**. La forma más sencilla es con Docker, que incluye Caddy para obtener el certificado automáticamente. No necesita descargar el código, solo dos archivos:
+El GPS de los celulares **solo funciona con HTTPS**. La forma más sencilla es con Docker, que incluye Caddy para obtener el certificado automáticamente. No necesita descargar el código ni comprar un dominio para empezar, solo un archivo:
 
 ```bash
 mkdir control-asistencia && cd control-asistencia
 curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/Caddyfile
-echo "DOMINIO=asistencia.miempresa.com" > .env      # escriba aquí su dominio
 docker compose up -d
+docker compose logs caddy | grep "está en"     # muestra la dirección del sistema
 ```
+
+Sin dominio, la dirección será del tipo `https://203-0-113-10.sslip.io`. Para usar su propio dominio, escriba `DOMINIO=asistencia.miempresa.com` en un archivo `.env` junto al `docker-compose.yml`.
 
 Vea la guía completa en [docs/INSTALACION.md](docs/INSTALACION.md): requisitos del servidor, alta del personal, respaldos, actualización y recomendaciones de seguridad.
 
