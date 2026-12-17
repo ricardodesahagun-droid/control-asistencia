@@ -47,6 +47,36 @@ export async function dialogoCorreccion({ empleadoId = null, checada = null, tip
   return Boolean(r);
 }
 
+/**
+ * Un solo "Corregir" por día: pregunta qué registro de la jornada corregir (o cuál falta) y abre el diálogo de corrección.
+ * fila: jornada con entrada/salida o tramos. Devuelve true si se envió una solicitud.
+ */
+export async function elegirCorreccion(fila, { empleadoId = null, titulo, staff = false } = {}) {
+  // Cada entrada y salida de la jornada (puede haber varias: salida a comer y regreso)
+  const checadas = (fila.tramos?.length ? fila.tramos : [{ entrada: fila.entrada, salida: fila.salida }])
+    .flatMap((t) => [t.entrada && { ...t.entrada, cual: 'entrada' }, t.salida && { ...t.salida, cual: 'salida' }]).filter(Boolean);
+  const ops = [
+    ...checadas.map((c) => ({ v: `c${c.id}`, t: `Corregir la ${c.cual} de las ${c.hora}`, c })),
+    !fila.entrada && { v: 'agregar-entrada', t: 'Agregar la entrada que faltó' },
+    { v: 'agregar-salida', t: fila.salida ? 'Agregar una salida que faltó (por ejemplo, la de comida)' : 'Agregar la salida que faltó' },
+    fila.entrada && { v: 'agregar-entrada', t: 'Agregar una entrada que faltó (por ejemplo, el regreso de comida)' },
+  ].filter(Boolean);
+  const r = await dialogo({
+    titulo: titulo || `Corregir el ${fechaCorta(fila.fecha)}`,
+    cuerpo: html`<fieldset class="opciones">${ops.map((o, i) => html`
+      <label class="opcion"><input type="radio" name="op" value="${o.v}" ${i === 0 ? 'checked' : ''}> ${o.t}</label>`)}</fieldset>`,
+    acciones: [{ texto: 'Cancelar', valor: 'null', clase: 'secundario' }, { texto: 'Continuar', valor: 'ok', clase: 'primario', enviar: true }],
+  });
+  if (!r) return false;
+  const op = r.datos.op;
+  if (op.startsWith('agregar-')) {
+    const cual = op.slice(8);
+    return dialogoCorreccion({ empleadoId, fecha: cual === 'salida' && fila.entrada ? fila.entrada.fecha : fila.fecha, tipoChecada: cual, staff });
+  }
+  const { c } = ops.find((o) => o.v === op);
+  return dialogoCorreccion({ empleadoId, checada: { id: c.id, tipo: c.cual, fecha: c.fecha, hora: c.hora }, staff });
+}
+
 // Oculta los campos de hora cuando se elige "anular"
 document.addEventListener('change', (e) => {
   if (e.target.name === 'tipo' && e.target.type === 'radio') {

@@ -129,6 +129,14 @@ export function fechaLarga(f) {
   const [y, m, d] = f.split('-').map(Number);
   return `${d} ${MESES[m - 1]} ${y}`;
 }
+/** Distancia legible: "850 m", "1,250 m" o "6.6 km" */
+export function metros(m) {
+  const n = Math.round(Number(m) || 0);
+  if (n < 2000) return `${n.toLocaleString('es-MX')} m`;
+  return `${(n / 1000).toLocaleString('es-MX', { maximumFractionDigits: n < 100000 ? 1 : 0 })} km`;
+}
+/** Concordancia de número: cuenta(1, 'retardo', 'retardos') → "retardo" */
+export const cuenta = (n, singular, plural) => (n === 1 ? singular : plural);
 export function hoyISO(dias = 0) {
   const d = new Date();
   d.setDate(d.getDate() + dias);

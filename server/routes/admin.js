@@ -111,8 +111,16 @@ r.get('/integridad', requiere('admin', 'rrhh'), (req, res) => {
 // ---------- Respaldos ----------
 r.get('/respaldos', requiere('admin'), (req, res) => {
   const dir = path.join(config.dataDir, 'respaldos');
+  const zona = empresa().zona_horaria;
   const lista = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.db')).sort().reverse()
-    .map((f) => ({ archivo: f, bytes: fs.statSync(path.join(dir, f)).size })) : [];
+    .map((f) => {
+      const st = fs.statSync(path.join(dir, f));
+      // El nombre lleva la hora UTC (asistencia_2026-12-17T03-35-12-112.db); se muestra en la hora de la empresa
+      const m = f.match(/_(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})/);
+      const utc = m ? new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`) : st.mtime;
+      const { fecha, hora } = partesLocales(Number.isNaN(utc.getTime()) ? st.mtime : utc, zona);
+      return { archivo: f, bytes: st.size, fecha, hora, antes_de_actualizar: f.startsWith('antes-de-actualizar_') };
+    }) : [];
   res.json(lista);
 });
 

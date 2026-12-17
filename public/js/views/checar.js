@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { html, montar, $, ico, aviso, confirmar, fechaLarga, fechaCorta } from '../ui.js';
+import { html, montar, $, ico, aviso, confirmar, fechaLarga, fechaCorta, metros } from '../ui.js';
 import { registrarLlave, firmarRegistro, tomarSelfie, llavesDisponibles } from '../identidad.js';
 import {
   guardarSinConexion, enviarPendientes, pendientesDe, nuevoId, rechazadosDe, olvidarRechazo, sincronizarReloj, horaEstimada,
@@ -177,7 +177,7 @@ export async function mostrar(raiz, { estado }) {
     else if (g.estado === 'sin-centro') cuerpo = html`<p class="gps-msg">${ico('gps')}${g.texto}</p>`;
     else cuerpo = html`
       <p class="gps-msg ${g.dentro ? 'verde' : 'ambar'}">${ico(g.dentro ? 'escudo' : 'alerta')}
-        ${g.dentro ? (g.c.es_domicilio ? 'Está en su domicilio de home office' : `Está dentro de la zona de ${g.c.nombre}`) : `Está a ${g.d} m de ${g.c.nombre}`}</p>
+        ${g.dentro ? (g.c.es_domicilio ? 'Está en su domicilio de home office' : `Está dentro de la zona de ${g.c.nombre}`) : `Está a ${metros(g.d)} de ${g.c.nombre}`}</p>
       <p class="gps-detalle">Precisión del GPS ±${g.precision} m${g.baja ? ', baja: busque cielo abierto' : ''}.
         ${!g.dentro ? (info.exigir_geocerca ? ' Acérquese para poder registrar.' : ' Si registra aquí, quedará marcado como fuera de zona.') : ''}</p>`;
     montar($('#estado-gps', raiz), cuerpo);
@@ -249,7 +249,7 @@ export async function mostrar(raiz, { estado }) {
       if (!ok) { tipo = otro; pintarContexto(); return; }
     }
     if (!sinGps && g.estado === 'fuera' && !info.exigir_geocerca) {
-      const ok = await confirmar('Registro fuera de zona', `Está a ${g.d} m de ${g.c.nombre}. El registro se guardará marcado como fuera de zona y su supervisor lo verá. ¿Desea registrar su ${tipo}?`, `Registrar ${tipo}`, 'ambar');
+      const ok = await confirmar('Registro fuera de zona', `Está a ${metros(g.d)} de ${g.c.nombre}. El registro se guardará marcado como fuera de zona y su supervisor lo verá. ¿Desea registrar su ${tipo}?`, `Registrar ${tipo}`, 'ambar');
       if (!ok) return;
     }
     if (!sinConexion && info.exige?.llave && !info.tiene_llave) { aviso('Primero registre la llave de su celular.', 'info'); return; }

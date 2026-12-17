@@ -1,6 +1,6 @@
 import { api } from '../api.js';
-import { html, montar, $, etiquetaInc, fechaLarga, horas, celdaHora, vacio, esc, plural } from '../ui.js';
-import { crearMapa, marcador } from './mapa.js';
+import { html, montar, $, etiquetaInc, fechaLarga, horas, celdaHora, vacio, esc, plural, metros, cuenta } from '../ui.js';
+import { crearMapa, marcador, quitarMapa } from './mapa.js';
 
 export async function mostrar(raiz, { estado }) {
   let mapa = null;
@@ -9,9 +9,15 @@ export async function mostrar(raiz, { estado }) {
 
   async function cargar() {
     const d = await api('/dashboard');
+    // Si ya se salió del tablero mientras cargaba, no se dibuja nada (ni el mapa) en una pantalla que ya no existe
+    if (!raiz.isConnected) return;
     const k = d.indicadores;
+    const faltanDatos = d.datos_faltantes && (d.datos_faltantes.patron || d.datos_faltantes.sin_curp || d.datos_faltantes.sin_puesto);
     const transcurrido = (utc) => horas(Math.max(0, Math.round((Date.now() - Date.parse(utc)) / 60000)));
     const scroll = raiz.scrollTop;
+    // El mapa anterior se quita antes de borrar su contenedor
+    quitarMapa(mapa);
+    mapa = null;
     montar(raiz, html`
       <section class="pagina tablero">
         <div class="tablero-cab">
@@ -21,19 +27,20 @@ export async function mostrar(raiz, { estado }) {
         <ul class="franja-estado">
           <li class="azul"><b class="num">${k.en_servicio}</b><span>trabajando ahora</span></li>
           <li><b class="num">${k.programados}</b><span>programados hoy</span></li>
-          <li class="${k.retardos ? 'ambar' : ''}"><b class="num">${k.retardos}</b><span>retardos</span></li>
-          <li class="${k.faltas ? 'rojo' : ''}"><b class="num">${k.faltas}</b><span>faltas</span></li>
+          <li class="${k.retardos ? 'ambar' : ''}"><b class="num">${k.retardos}</b><span>${cuenta(k.retardos, 'retardo', 'retardos')}</span></li>
+          <li class="${k.faltas ? 'rojo' : ''}"><b class="num">${k.faltas}</b><span>${cuenta(k.faltas, 'falta', 'faltas')}</span></li>
           <li class="${k.fuera_zona ? 'ambar' : ''}"><b class="num">${k.fuera_zona}</b><span>fuera de zona</span></li>
-          <li class="${k.correcciones_pendientes ? 'violeta' : ''}"><a href="#/correcciones"><b class="num">${k.correcciones_pendientes}</b><span>correcciones por revisar</span></a></li>
+          <li class="${k.correcciones_pendientes ? 'violeta' : ''}"><a href="#/correcciones"><b class="num">${k.correcciones_pendientes}</b><span>${cuenta(k.correcciones_pendientes, 'corrección por revisar', 'correcciones por revisar')}</span></a></li>
         </ul>
-        ${d.datos_faltantes && (d.datos_faltantes.patron || d.datos_faltantes.sin_curp || d.datos_faltantes.sin_puesto) ? html`<p class="banda-info">
+        ${faltanDatos || k.sin_documentos ? html`<div class="banda-info" role="note">
+        ${faltanDatos ? html`<p>
           Faltan datos que piden las disposiciones de la STPS para cada registro:
           ${[d.datos_faltantes.patron && html`el RFC o el registro patronal de la empresa (en <a class="enlace" href="#/configuracion">Configuración</a>)`,
             d.datos_faltantes.sin_curp && `la CURP de ${d.datos_faltantes.sin_curp === 1 ? '1 trabajador' : `${d.datos_faltantes.sin_curp} trabajadores`}`,
             d.datos_faltantes.sin_puesto && `el puesto de ${d.datos_faltantes.sin_puesto === 1 ? '1 trabajador' : `${d.datos_faltantes.sin_puesto} trabajadores`}`]
             .filter(Boolean).map((x, i, l) => html`${i ? (i === l.length - 1 ? ' y ' : ', ') : ''}${x}`)}.
           ${d.datos_faltantes.sin_curp || d.datos_faltantes.sin_puesto ? html`Complételos en <a class="enlace" href="#/empleados">Personal</a>.` : ''}</p>` : ''}
-        ${k.sin_documentos ? html`<p class="banda-info">${k.sin_documentos === 1 ? '1 trabajador no ha aceptado el aviso de privacidad y el acuerdo de registro. Mientras no los acepte, no podrá registrar asistencia' : `${k.sin_documentos} trabajadores no han aceptado el aviso de privacidad y el acuerdo de registro. Mientras no los acepten, no podrán registrar asistencia`}: la aceptación es lo que da valor probatorio al registro.</p>` : ''}
+        ${k.sin_documentos ? html`<p>${k.sin_documentos === 1 ? '1 trabajador no ha aceptado el aviso de privacidad y el acuerdo de registro. Mientras no los acepte, no podrá registrar asistencia' : `${k.sin_documentos} trabajadores no han aceptado el aviso de privacidad y el acuerdo de registro. Mientras no los acepten, no podrán registrar asistencia`}: la aceptación es lo que da valor probatorio al registro.</p>` : ''}</div>` : ''}
 
         <div class="rejilla-tablero">
           <article class="panel">
@@ -68,7 +75,7 @@ export async function mostrar(raiz, { estado }) {
             ${d.ultimas.length ? html`<ol class="lista-recientes">${d.ultimas.map((c) => html`
               <li><span class="punto ${c.tipo}"></span><span><b>${c.nombre}</b> <span class="tenue">${c.tipo}</span></span>
                 <span class="tenue">${c.centro || ''}</span><b class="num">${c.hora}</b>
-                ${c.dentro_geocerca === 0 ? html`<span class="chip ambar">a ${Math.round(c.distancia_m)} m</span>` : ''}</li>`)}</ol>`
+                ${c.dentro_geocerca === 0 ? html`<span class="chip ambar">a ${metros(c.distancia_m)}</span>` : ''}</li>`)}</ol>`
               : vacio('Todavía no hay registros.')}
           </article>
         </div>
@@ -76,21 +83,20 @@ export async function mostrar(raiz, { estado }) {
     raiz.scrollTop = scroll;
 
     const el = $('#mapa-tablero', raiz);
-    if (mapa) { mapa.remove(); mapa = null; }
     mapa = crearMapa(el);
     if (mapa && d.centros.length) {
       capa = L.featureGroup().addTo(mapa);
       for (const c of d.centros) {
-        L.circle([c.lat, c.lng], { radius: c.radio_m, color: c.en_servicio ? '#1f8a5b' : '#8592a0', weight: 1.5, fillOpacity: 0.12 }).addTo(capa);
+        L.circle([c.lat, c.lng], { radius: c.radio_m, color: c.en_servicio ? '#18774e' : '#8592a0', weight: 1.5, fillOpacity: 0.12 }).addTo(capa);
         marcador(c.lat, c.lng, String(c.en_servicio), c.en_servicio ? 'activo' : '')
           .bindPopup(`<b>${esc(c.nombre)}</b><br>${esc(c.cliente || '')}<br>${c.en_servicio} trabajando de ${c.asignados} ${c.asignados === 1 ? 'asignado' : 'asignados'}`)
           .addTo(capa);
       }
-      mapa.fitBounds(capa.getBounds().pad(0.3), { maxZoom: 15 });
+      mapa.fitBounds(capa.getBounds().pad(0.3), { maxZoom: 15, animate: false });
     }
   }
 
   await cargar();
   const t = setInterval(() => cargar().catch(() => {}), 60000);
-  return () => { clearInterval(t); if (mapa) mapa.remove(); };
+  return () => { clearInterval(t); quitarMapa(mapa); mapa = null; };
 }

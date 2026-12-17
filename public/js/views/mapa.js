@@ -12,8 +12,19 @@ export function crearMapa(el, { centro = CENTRO_MX, zoom = 11 } = {}) {
     maxZoom: 19,
     attribution: '&copy; colaboradores de OpenStreetMap',
   }).addTo(mapa);
-  setTimeout(() => mapa.invalidateSize(), 50);
+  // Recalcula el tamaño cuando el contenedor ya tiene medidas; si el mapa se quitó antes, no hace nada
+  setTimeout(() => { if (mapa._container?.isConnected && mapa._loaded) mapa.invalidateSize(); }, 50);
   return mapa;
+}
+
+/**
+ * Quita un mapa sin errores aunque esté a media animación o su contenedor ya no exista
+ * (salir rápido del tablero daba "Cannot read properties of undefined (reading '_leaflet_pos')").
+ */
+export function quitarMapa(mapa) {
+  if (!mapa) return;
+  try { mapa.stop(); } catch { /* */ }
+  try { mapa.off(); mapa.remove(); } catch { /* */ }
 }
 
 export function marcador(lat, lng, texto, clase = '') {
@@ -69,6 +80,6 @@ export function editorUbicacion(cont, { punto = null, alEncontrar, avisar } = {}
   return {
     punto: () => punto,
     refrescar: () => { if (mapa) { mapa.invalidateSize(); if (punto) mapa.setView(punto, 17); } },
-    destruir: () => mapa?.remove(),
+    destruir: () => quitarMapa(mapa),
   };
 }

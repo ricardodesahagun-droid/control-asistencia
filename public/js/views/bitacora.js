@@ -1,5 +1,5 @@
 import { api, urlApi } from '../api.js';
-import { html, montar, $, ico, aviso, vacio, descargar } from '../ui.js';
+import { html, montar, $, ico, aviso, vacio, descargar, fechaLarga } from '../ui.js';
 
 const ACCIONES = {
   login: 'Inicio de sesión', logout: 'Cierre de sesión', login_fallido: 'Intento de acceso fallido', cuenta_bloqueada: 'Cuenta bloqueada',
@@ -13,6 +13,25 @@ const ACCIONES = {
   crea_respaldo: 'Respaldo creado', descarga_respaldo: 'Respaldo descargado',
   envia_respaldo: 'Respaldo enviado fuera del servidor', falla_envio_respaldo: 'Falló el envío del respaldo',
 };
+
+const ENTIDADES = {
+  centro: 'Centro', checada: 'Registro', consentimiento: 'Documento', correccion: 'Corrección', empleado: 'Trabajador',
+  empresa: 'Empresa', incidencia: 'Incidencia', llave: 'Llave de acceso', reporte: 'Reporte', turno: 'Turno',
+};
+
+/** "2026-12-17 15:02:24" → "17 dic 2026, 15:02:24" */
+const fechaHora = (local) => { const [f, h] = String(local).split(' '); return `${fechaLarga(f)}, ${h}`; };
+
+/** Detalle guardado como JSON → "archivo: x; bytes: 123". El JSON original queda en el título para quien lo necesite. */
+function detalleLegible(json) {
+  let d;
+  try { d = JSON.parse(json); } catch { return json; }
+  const valor = (v) => (v && typeof v === 'object'
+    ? (Array.isArray(v) ? v.map(valor).join(', ') : Object.entries(v).map(([k, x]) => `${k.replaceAll('_', ' ')} ${valor(x)}`).join(', '))
+    : v === true ? 'sí' : v === false ? 'no' : String(v ?? '—'));
+  if (!d || typeof d !== 'object') return valor(d);
+  return Object.entries(d).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${valor(v)}`).join('; ');
+}
 
 export async function mostrar(raiz, { estado }) {
   const esAdmin = estado.usuario.rol === 'admin';
@@ -53,9 +72,9 @@ export async function mostrar(raiz, { estado }) {
       <div class="tabla-cont"><table class="tabla compacta">
         <thead><tr><th>Folio</th><th>Fecha y hora</th><th>Quién</th><th>Acción</th><th>Detalle</th><th>IP</th></tr></thead>
         <tbody>${d.filas.map((b) => html`<tr>
-          <td class="num">${b.id}</td><td class="num">${b.local}</td><td>${b.actor}</td>
-          <td>${ACCIONES[b.accion] || b.accion}${b.entidad_id ? html`<small>${b.entidad} ${b.entidad_id}</small>` : ''}</td>
-          <td class="detalle">${b.detalle ? html`<code>${b.detalle.length > 220 ? `${b.detalle.slice(0, 220)}…` : b.detalle}</code>` : ''}</td>
+          <td class="num">${b.id}</td><td class="num">${fechaHora(b.local)}</td><td>${b.actor}</td>
+          <td>${ACCIONES[b.accion] || b.accion}${b.entidad_id ? html`<small>${ENTIDADES[b.entidad] || b.entidad} #${b.entidad_id}</small>` : ''}</td>
+          <td class="detalle">${b.detalle ? (({ t }) => html`<small title="${b.detalle}">${t.length > 220 ? `${t.slice(0, 220)}…` : t}</small>`)({ t: detalleLegible(b.detalle) }) : ''}</td>
           <td class="num">${b.ip || ''}</td></tr>`)}</tbody></table></div>
       <div class="paginacion">
         <button class="btn secundario" data-pag="-1" ${d.pagina <= 1 ? 'disabled' : ''}>Anterior</button>
@@ -87,7 +106,7 @@ export async function mostrar(raiz, { estado }) {
     montar($('#respaldos', raiz), html`
       <button class="btn secundario" data-respaldar>${ico('mas')}Crear respaldo ahora</button>
       ${lista.length ? html`<ul class="lista-simple compacta">${lista.slice(0, 8).map((r) => html`
-        <li><div><b class="num">${r.archivo.replace('asistencia_', '').replace('.db', '')}</b><small>${(r.bytes / 1024).toFixed(0)} KB</small></div>
+        <li><div><b class="num">${r.fecha ? `${fechaLarga(r.fecha)}, ${r.hora}` : r.archivo}</b><small>${r.antes_de_actualizar ? 'Antes de actualizar, ' : ''}${(r.bytes / 1024).toFixed(0)} KB</small></div>
           <button class="btn-texto" data-bajar="${r.archivo}">${ico('descarga')}Descargar</button></li>`)}</ul>` : html`<p class="tenue">Aún no hay respaldos.</p>`}`);
     $('[data-respaldar]', raiz).addEventListener('click', async () => {
       const boton = $('[data-respaldar]', raiz);

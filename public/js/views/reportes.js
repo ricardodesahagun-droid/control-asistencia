@@ -1,9 +1,9 @@
 import { api, urlApi } from '../api.js';
 import {
-  html, montar, $, ico, aviso, dialogo, horas, fechaCorta, fechaLarga, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, descargar, NOMBRES_INC,
+  html, montar, $, ico, aviso, dialogo, horas, metros, fechaCorta, fechaLarga, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, descargar, NOMBRES_INC,
   nombreJustificacion,
 } from '../ui.js';
-import { dialogoCorreccion, TIPO_CORR } from './comun.js';
+import { elegirCorreccion, TIPO_CORR } from './comun.js';
 
 const TIPOS = {
   jornadas: 'Jornadas por día',
@@ -103,7 +103,7 @@ export async function mostrar(raiz, { estado }) {
         <thead><tr><th>Fecha</th><th>Trabajador</th><th>Horario</th><th>Entrada</th><th>Salida</th><th>Tiempo</th><th>Estado</th><th>Incidencias</th><th class="no-imprimir"></th></tr></thead>
         <tbody>${d.filas.map((x, i) => html`<tr>
           <td>${fechaCorta(x.fecha)}</td>
-          <td><b>${x.empleado_nombre}</b><small>${x.empleado_numero}</small></td>
+          <td class="col-nombre"><b>${x.empleado_nombre}</b><small>${x.empleado_numero}</small></td>
           <td>${x.horario || html`<span class="tenue">—</span>`}</td>
           <td>${celdaHora(x.entrada)}${x.entrada?.centro ? html`<small>${x.entrada.centro}</small>` : ''}</td>
           <td>${celdaHora(x.salida)}${x.salida?.fecha && x.salida.fecha !== x.fecha ? html`<small>${fechaCorta(x.salida.fecha)}</small>` : ''}</td>
@@ -116,32 +116,7 @@ export async function mostrar(raiz, { estado }) {
   }
 
   async function corregir(fila) {
-    // Cada entrada y salida de la jornada (puede haber varias: salida a comer y regreso)
-    const checadas = (fila.tramos?.length ? fila.tramos : [{ entrada: fila.entrada, salida: fila.salida }])
-      .flatMap((t) => [t.entrada && { ...t.entrada, cual: 'entrada' }, t.salida && { ...t.salida, cual: 'salida' }]).filter(Boolean);
-    const ops = [
-      ...checadas.map((c) => ({ v: `c${c.id}`, t: `Corregir la ${c.cual} de las ${c.hora}`, c })),
-      !fila.entrada && { v: 'agregar-entrada', t: 'Agregar la entrada que faltó' },
-      { v: 'agregar-salida', t: fila.salida ? 'Agregar una salida que faltó (por ejemplo, la de comida)' : 'Agregar la salida que faltó' },
-      fila.entrada && { v: 'agregar-entrada', t: 'Agregar una entrada que faltó (por ejemplo, el regreso de comida)' },
-    ].filter(Boolean);
-    const r = await dialogo({
-      titulo: `${fila.empleado_nombre}, ${fechaCorta(fila.fecha)}`,
-      cuerpo: html`<fieldset class="opciones">${ops.map((o, i) => html`
-        <label class="opcion"><input type="radio" name="op" value="${o.v}" ${i === 0 ? 'checked' : ''}> ${o.t}</label>`)}</fieldset>`,
-      acciones: [{ texto: 'Cancelar', valor: 'null', clase: 'secundario' }, { texto: 'Continuar', valor: 'ok', clase: 'primario', enviar: true }],
-    });
-    if (!r) return;
-    const op = r.datos.op;
-    let ok;
-    if (op.startsWith('agregar-')) {
-      const cual = op.slice(8);
-      ok = await dialogoCorreccion({ empleadoId: fila.empleado_id, fecha: cual === 'salida' && fila.entrada ? fila.entrada.fecha : fila.fecha, tipoChecada: cual, staff: true });
-    } else {
-      const { c } = ops.find((o) => o.v === op);
-      ok = await dialogoCorreccion({ empleadoId: fila.empleado_id, checada: { id: c.id, tipo: c.cual, fecha: c.fecha, hora: c.hora }, staff: true });
-    }
-    if (ok) generar();
+    if (await elegirCorreccion(fila, { empleadoId: fila.empleado_id, titulo: `${fila.empleado_nombre}, ${fechaCorta(fila.fecha)}`, staff: true })) generar();
   }
 
   function pintarFicha(d) {
@@ -214,7 +189,7 @@ export async function mostrar(raiz, { estado }) {
         <thead><tr><th>Folio</th><th>Fecha y hora</th><th>Trabajador</th><th>Tipo</th><th>Lugar</th><th>Ubicación</th><th>Precisión</th><th>Origen</th><th>Identidad</th><th>Sello</th></tr></thead>
         <tbody>${d.filas.map((c) => html`<tr>
           <td class="num">${c.id}</td><td class="num">${c.local}</td><td><b>${c.nombre}</b><small>${c.numero}</small></td><td>${c.tipo}</td>
-          <td>${c.centro || '—'}${c.dentro_geocerca === 0 ? html`<small class="ambar-txt">fuera, a ${Math.round(c.distancia_m)} m</small>` : ''}</td>
+          <td>${c.centro || '—'}${c.dentro_geocerca === 0 ? html`<small class="ambar-txt">fuera, a ${metros(c.distancia_m)}</small>` : ''}</td>
           <td>${c.lat != null ? html`<a class="enlace" href="https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lng}#map=18/${c.lat}/${c.lng}" target="_blank" rel="noopener noreferrer">${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</a>` : c.lugar === 'domicilio' ? html`<span class="tenue">Domicilio (reservado)</span>` : '—'}</td>
           <td class="num">${c.precision_m != null ? `±${Math.round(c.precision_m)} m` : '—'}</td>
           <td>${c.origen === 'correccion' ? html`<span class="chip violeta">manual</span><small>${c.registrado_por_nombre}</small>` : 'celular'}

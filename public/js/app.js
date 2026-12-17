@@ -181,6 +181,7 @@ function construirMarco() {
 }
 
 let limpiezaVista = null;
+let navegacion = 0;
 
 export async function enrutar() {
   if (!estado.usuario) return mostrarLogin();
@@ -197,6 +198,7 @@ export async function enrutar() {
   $('#titulo-vista').textContent = titulo(ruta);
   if (typeof limpiezaVista === 'function') { try { limpiezaVista(); } catch { /* */ } }
   limpiezaVista = null;
+  const turno = ++navegacion;
   // Contenedor nuevo en cada navegación: así no se acumulan los eventos de vistas anteriores
   const viejo = $('#vista');
   const cont = viejo.cloneNode(false);
@@ -204,7 +206,10 @@ export async function enrutar() {
   cont.className = `vista-${ruta}`;
   montar(cont, html`<div class="cargando" aria-busy="true"></div>`);
   try {
-    limpiezaVista = await RUTAS[ruta].vista.mostrar(cont, { estado, ir, recargarSesion: cargarSesion, enrutar });
+    const limpieza = await RUTAS[ruta].vista.mostrar(cont, { estado, ir, recargarSesion: cargarSesion, enrutar });
+    // Si mientras cargaba ya se fue a otra pantalla, esta vista se limpia de inmediato (temporizadores, mapas)
+    if (turno !== navegacion) { if (typeof limpieza === 'function') try { limpieza(); } catch { /* */ } return; }
+    limpiezaVista = limpieza;
   } catch (e) {
     if (e.codigo === 'CAMBIAR_PASSWORD') { estado.usuario.debe_cambiar_pw = 1; return enrutar(); }
     if (e.status === 401) return;

@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { html, montar, $, ico, aviso, dialogo, vacio, esc } from '../ui.js';
-import { crearMapa, marcador, editorUbicacion } from './mapa.js';
+import { crearMapa, marcador, editorUbicacion, quitarMapa } from './mapa.js';
 
 export async function mostrar(raiz, { estado }) {
   const etiqueta = estado.empresa.etiqueta_centro;
@@ -9,6 +9,9 @@ export async function mostrar(raiz, { estado }) {
 
   async function cargar() {
     centros = await api('/centros');
+    if (!raiz.isConnected) return;
+    quitarMapa(mapa);
+    mapa = null;
     montar(raiz, html`
       <section class="pagina">
         <div class="barra-herramientas">
@@ -25,7 +28,6 @@ export async function mostrar(raiz, { estado }) {
             : vacio(`Agregue su primer ${etiqueta.toLowerCase()} para que el personal pueda checar.`)}</div>
         </div>
       </section>`);
-    if (mapa) mapa.remove();
     mapa = crearMapa($('#mapa-centros', raiz));
     if (mapa && centros.length) {
       const g = L.featureGroup().addTo(mapa);
@@ -33,7 +35,7 @@ export async function mostrar(raiz, { estado }) {
         L.circle([c.lat, c.lng], { radius: c.radio_m, color: '#2f5d8a', weight: 1.5, fillOpacity: 0.12 }).addTo(g);
         marcador(c.lat, c.lng, String(c.empleados)).bindPopup(`<b>${esc(c.nombre)}</b><br>${esc(c.cliente || '')}`).addTo(g);
       }
-      if (g.getLayers().length) mapa.fitBounds(g.getBounds().pad(0.3), { maxZoom: 15 });
+      if (g.getLayers().length) mapa.fitBounds(g.getBounds().pad(0.3), { maxZoom: 15, animate: false });
     }
     $('[data-nuevo]', raiz).addEventListener('click', () => editar());
     raiz.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => editar(centros.find((c) => c.id === Number(b.dataset.editar)))));
@@ -94,5 +96,5 @@ export async function mostrar(raiz, { estado }) {
   }
 
   await cargar();
-  return () => { if (mapa) mapa.remove(); };
+  return () => { quitarMapa(mapa); mapa = null; };
 }
