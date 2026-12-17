@@ -4,6 +4,7 @@ import { partesLocales, localAUtc, sumarDias, diasEntre, diaSemana, rangoFechas 
 const H = 3600000;
 const VENTANA_ANTES = 4 * H; // una entrada hasta 4 h antes del turno cuenta para ese turno
 const GRACIA_SALIDA = 2 * H; // tras el fin del turno se espera la salida máximo 2 h para marcar omisión
+const PAUSA_MAX = 5 * H; // sin turno programado, una salida y un regreso con menos de 5 h entre sí son la misma jornada (comida)
 
 /** ¿El turno trabaja en la fecha local indicada? */
 export function turnoTrabajaEn(turno, fecha) {
@@ -73,9 +74,50 @@ const minutoDe = (v) => Math.floor(new Date(v).getTime() / 60000);
 
 const ref = (j) => new Date((j.entrada || j.salida).efectiva).getTime();
 
+/** Último elemento de una lista ordenada por `desde` que ya aplica en la fecha */
+function vigente(lista, fecha) {
+  let r = null;
+  for (const x of lista) if (x.desde <= fecha) r = x; else break;
+  return r;
+}
+
 /**
- * Calcula el detalle diario por empleado.
- * @returns filas { empleado_id, fecha, programado, horario, entrada, salida, minutos, retardo_min, extra_min, incidencias[], ... }
+ * Programación histórica de los trabajadores: qué turno tenían asignado cada día, con qué horario, y si estaban de baja.
+ * Si un trabajador o un turno no tiene historial (datos anteriores a la v1.3), se usa su valor actual.
+ */
+export function cargarProgramacion(db, ids) {
+  const turnos = new Map(db.prepare('SELECT * FROM turnos').all().map((t) => [t.id, t]));
+  const agrupar = (filas, clave) => {
+    const m = new Map();
+    for (const f of filas) { if (!m.has(f[clave])) m.set(f[clave], []); m.get(f[clave]).push(f); }
+    return m;
+  };
+  const versiones = agrupar(db.prepare('SELECT * FROM turno_versiones ORDER BY turno_id, desde').all(), 'turno_id');
+  const marcas = ids.map(() => '?').join(',');
+  const asignaciones = ids.length
+    ? agrupar(db.prepare(`SELECT * FROM asignaciones_turno WHERE empleado_id IN (${marcas}) ORDER BY empleado_id, desde`).all(...ids), 'empleado_id')
+    : new Map();
+  const bajas = ids.length ? agrupar(db.prepare(`SELECT * FROM bajas WHERE empleado_id IN (${marcas})`).all(...ids), 'empleado_id') : new Map();
+
+  function turnoDe(emp, fecha) {
+    const asig = asignaciones.get(emp.id);
+    const turnoId = asig?.length ? vigente(asig, fecha)?.turno_id ?? null : emp.turno_id;
+    const t = turnos.get(turnoId);
+    if (!t) return null;
+    const v = versiones.get(t.id) && vigente(versiones.get(t.id), fecha);
+    if (!v) return t;
+    const { id, turno_id, desde, creado_en, ...horario } = v;
+    return { ...t, ...horario };
+  }
+  const deBajaEn = (emp, fecha) => (bajas.get(emp.id) || []).some((b) => b.ultimo_dia < fecha && (!b.reingreso || fecha < b.reingreso));
+  return { turnoDe, deBajaEn };
+}
+
+/**
+ * Calcula el detalle diario por empleado. Una jornada puede tener varios tramos (salida a comer y regreso,
+ * turno partido): se agrupan en una sola fila con el tiempo trabajado, el descanso y las horas ordinarias y extra.
+ * @returns filas { empleado_id, fecha, programado, horario, entrada, salida, tramos[], minutos, descanso_min,
+ *   ordinarias_min, extra_min, retardo_min, incidencias[], estado, ... }
  */
 export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora = new Date() }) {
   const tz = empresa.zona_horaria;
@@ -87,7 +129,7 @@ export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora =
   // Se cargan 30 h previas para emparejar la salida de turnos (hasta 24 h) que iniciaron antes del periodo;
   // esas jornadas se descartan después porque su fecha queda fuera del rango.
   const todas = checadasEfectivas(db, ids, new Date(inicioRango.getTime() - 30 * H), finRango);
-  const turnos = new Map(db.prepare('SELECT * FROM turnos').all().map((t) => [t.id, t]));
+  const prog = cargarProgramacion(db, ids);
   const justificaciones = ids.length
     ? db.prepare(`SELECT * FROM incidencias WHERE cancelada = 0 AND fecha_fin >= ? AND fecha_inicio <= ?
         AND empleado_id IN (${ids.map(() => '?').join(',')})`).all(desde, hasta, ...ids)
@@ -96,32 +138,45 @@ export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora =
   const filas = [];
 
   for (const emp of empleados) {
-    const turno = turnos.get(emp.turno_id) || null;
-    const jornadas = emparejar(todas.filter((c) => c.empleado_id === emp.id));
+    const pares = emparejar(todas.filter((c) => c.empleado_id === emp.id));
     const usadas = new Set();
-    // No se esperan jornadas antes de la fecha de alta del trabajador
+    // No se esperan jornadas antes de la fecha de alta del trabajador ni mientras estuvo de baja
     const alta = emp.creado_en ? partesLocales(emp.creado_en, tz).fecha : '0000-01-01';
     const justDe = (f) => justificaciones.find((j) => j.empleado_id === emp.id && j.fecha_inicio <= f && j.fecha_fin >= f);
 
-    // 1) Días programados según su turno
+    // 1) Días programados según el turno que tenía asignado ese día
     for (const fecha of fechas) {
-      if (fecha < alta || !turnoTrabajaEn(turno, fecha)) continue;
+      if (fecha < alta || prog.deBajaEn(emp, fecha)) continue;
+      const turno = prog.turnoDe(emp, fecha);
+      if (!turnoTrabajaEn(turno, fecha)) continue;
       const inicio = localAUtc(fecha, turno.hora_inicio, tz);
       const fin = new Date(inicio.getTime() + turno.horas * H);
-      // Si falta la entrada, la jornada se reconoce por su salida, que puede llegar hasta la gracia posterior al fin del turno.
+      // Todos los tramos que empiezan dentro del horario son parte de esa jornada (comida, turno partido).
+      // Si falta la entrada, el tramo se reconoce por su salida, que puede llegar hasta la gracia posterior al fin del turno.
       const limite = (j) => (j.entrada ? fin.getTime() : fin.getTime() + GRACIA_SALIDA);
-      const idx = jornadas.findIndex((j, i) => !usadas.has(i) && ref(j) >= inicio - VENTANA_ANTES && ref(j) < limite(j));
-      let j = null;
-      if (idx >= 0) { usadas.add(idx); j = jornadas[idx]; }
-      filas.push(construirFila({ emp, fecha, turno, inicio, fin, j, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
+      const suyos = [];
+      pares.forEach((j, i) => {
+        if (!usadas.has(i) && ref(j) >= inicio - VENTANA_ANTES && ref(j) < limite(j)) { usadas.add(i); suyos.push(j); }
+      });
+      filas.push(construirFila({ emp, fecha, turno, inicio, fin, tramos: suyos, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
     }
-    // 2) Jornadas fuera de su programación (descansos trabajados, personal sin turno, coberturas)
-    jornadas.forEach((j, i) => {
+    // 2) Jornadas fuera de su programación (descansos trabajados, personal sin turno, coberturas).
+    //    Los tramos separados por una pausa corta se agrupan en la misma jornada.
+    const grupos = [];
+    pares.forEach((j, i) => {
       if (usadas.has(i)) return;
-      const fecha = partesLocales(ref(j), tz).fecha;
-      if (fecha < desde || fecha > hasta) return;
-      filas.push(construirFila({ emp, fecha, turno, inicio: null, fin: null, j, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
+      const g = grupos[grupos.length - 1];
+      const previo = g?.[g.length - 1];
+      const mismaJornada = previo?.salida && j.entrada && !previo.sinSalida
+        && new Date(j.entrada.efectiva) - new Date(previo.salida.efectiva) <= PAUSA_MAX
+        && (!j.salida || new Date(j.salida.efectiva) - ref(g[0]) <= 26 * H);
+      if (mismaJornada) g.push(j); else grupos.push([j]);
     });
+    for (const g of grupos) {
+      const fecha = partesLocales(ref(g[0]), tz).fecha;
+      if (fecha < desde || fecha > hasta) continue;
+      filas.push(construirFila({ emp, fecha, turno: prog.turnoDe(emp, fecha), inicio: null, fin: null, tramos: g, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
+    }
   }
   filas.sort((a, b) => (a.fecha === b.fecha ? a.empleado_nombre.localeCompare(b.empleado_nombre) : a.fecha < b.fecha ? -1 : 1));
   return filas;
@@ -131,6 +186,7 @@ function vistaChecada(c, tz) {
   if (!c) return null;
   const ef = partesLocales(c.efectiva, tz);
   const or = partesLocales(c.original, tz);
+  const local = (v) => (v ? (({ fecha, hora }) => `${fecha} ${hora}`)(partesLocales(v, tz)) : null);
   return {
     id: c.id,
     utc: c.efectiva,
@@ -146,47 +202,72 @@ function vistaChecada(c, tz) {
     lugar: c.lugar ?? null,
     lat: c.lat,
     lng: c.lng,
+    // Registro hecho sin conexión: cuándo llegó al servidor
+    contingencia: Boolean(c.contingencia),
+    recibido: c.contingencia ? local(c.recibido_en) : null,
   };
 }
 
-function construirFila({ emp, fecha, turno, inicio, fin, j, justificacion, tz, tolerancia, limiteMin, ahora }) {
+function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, tz, tolerancia, limiteMin, ahora }) {
   const programado = Boolean(inicio);
-  const entrada = vistaChecada(j?.entrada, tz);
-  const salida = vistaChecada(j?.salida, tz);
+  const vistas = tramos.map((j) => ({ entrada: vistaChecada(j.entrada, tz), salida: vistaChecada(j.salida, tz), sinSalida: Boolean(j.sinSalida) }));
+  const primero = vistas[0];
+  const ultimo = vistas[vistas.length - 1];
+  const entrada = primero?.entrada ?? null;
+  const salida = ultimo?.salida ?? null;
+  const checadas = vistas.flatMap((t) => [t.entrada, t.salida]).filter(Boolean);
   const inc = [];
   let minutos = null;
+  let descanso = 0;
+  let descansoProgramado = false;
   let retardo = 0;
   let extra = 0;
   let estado = 'ok';
 
   // Los cálculos usan minutos completos, igual que las horas que se muestran (HH:MM, sin segundos)
-  if (entrada && salida) {
-    minutos = minutoDe(salida.utc) - minutoDe(entrada.utc);
+  const completos = vistas.filter((t) => t.entrada && t.salida);
+  if (completos.length) minutos = completos.reduce((s, t) => s + minutoDe(t.salida.utc) - minutoDe(t.entrada.utc), 0);
+  // Descanso registrado: el tiempo entre la salida de un tramo y la entrada del siguiente
+  for (let i = 1; i < vistas.length; i++) {
+    if (vistas[i - 1].salida && vistas[i].entrada) descanso += minutoDe(vistas[i].entrada.utc) - minutoDe(vistas[i - 1].salida.utc);
+  }
+  // Si el turno tiene comida que no cuenta como jornada y no se registró la salida a comer, se descuenta la del horario,
+  // siempre que el tiempo trabajado sea de al menos la mitad del horario (si se fue temprano, no se descuenta).
+  if (turno?.descanso_min > 0 && vistas.length === 1 && minutos != null && minutos >= (turno.horas * 60) / 2) {
+    descanso = turno.descanso_min;
+    descansoProgramado = true;
+    minutos = Math.max(0, minutos - turno.descanso_min);
   }
   if (programado && entrada) {
     const tarde = minutoDe(entrada.utc) - minutoDe(inicio);
     if (tarde > tolerancia) { retardo = tarde; inc.push('retardo'); }
   }
-  if (programado && !j) {
+  if (programado && !vistas.length) {
     if (justificacion) { inc.push(`justificada:${justificacion.tipo}`); estado = 'justificada'; }
     else if (ahora < inicio) estado = 'pendiente';
     else if (ahora - inicio > tolerancia * 60000) { inc.push('falta'); estado = 'falta'; }
     else estado = 'pendiente';
   }
-  if (j && !j.entrada) inc.push('omision_entrada');
-  if (j && j.entrada && !j.salida) {
-    const limite = fin ? fin.getTime() + GRACIA_SALIDA : new Date(entrada.utc).getTime() + limiteMin * 60000;
-    if (j.sinSalida || ahora.getTime() > limite) inc.push('omision_salida');
+  if (vistas.some((t) => !t.entrada)) inc.push('omision_entrada');
+  // Un tramo intermedio sin salida es una omisión; el último puede seguir en curso
+  if (vistas.slice(0, -1).some((t) => t.entrada && !t.salida)) inc.push('omision_salida');
+  if (ultimo?.entrada && !ultimo.salida) {
+    const limite = fin ? fin.getTime() + GRACIA_SALIDA : new Date(ultimo.entrada.utc).getTime() + limiteMin * 60000;
+    if (ultimo.sinSalida || ahora.getTime() > limite) { if (!inc.includes('omision_salida')) inc.push('omision_salida'); }
     else estado = 'en_curso';
   }
-  if ((entrada && entrada.dentro_geocerca === 0) || (salida && salida.dentro_geocerca === 0)) inc.push('fuera_geocerca');
+  if (checadas.some((c) => c.dentro_geocerca === 0)) inc.push('fuera_geocerca');
+  // Registro desde el celular sin ubicación (permitido cuando la empresa no exige la zona): se señala para revisarlo
+  if (checadas.some((c) => c.origen === 'movil' && c.lat == null)) inc.push('sin_ubicacion');
+  const ordinariasProgramadas = turno ? Math.max(0, Math.round(turno.horas * 60) - (turno.descanso_min || 0)) : null;
   if (minutos != null && turno) {
-    extra = Math.max(0, minutos - Math.round(turno.horas * 60));
+    extra = Math.max(0, minutos - ordinariasProgramadas);
     if (extra >= 30) inc.push('horas_extra');
   }
   if (minutos != null && minutos > limiteMin) inc.push('jornada_excedida');
-  if (!programado && j) inc.push('no_programado');
-  if (entrada?.corregida || salida?.corregida) inc.push('corregida');
+  if (!programado && vistas.length) inc.push('no_programado');
+  if (checadas.some((c) => c.corregida)) inc.push('corregida');
+  if (checadas.some((c) => c.contingencia)) inc.push('contingencia');
   if (estado === 'ok' && inc.some((i) => ['falta', 'omision_entrada', 'omision_salida'].includes(i))) estado = 'incompleta';
   if (estado === 'ok' && inc.includes('retardo')) estado = 'retardo';
 
@@ -203,7 +284,11 @@ function construirFila({ emp, fecha, turno, inicio, fin, j, justificacion, tz, t
     horario: programado ? `${fmtHora(inicio)} a ${fmtHora(fin)}` : null,
     entrada,
     salida,
+    tramos: vistas.map(({ entrada: e, salida: s }) => ({ entrada: e, salida: s })),
     minutos,
+    descanso_min: vistas.length ? descanso : 0,
+    descanso_programado: descansoProgramado,
+    ordinarias_min: minutos == null ? null : minutos - extra,
     retardo_min: retardo,
     extra_min: extra,
     incidencias: inc,

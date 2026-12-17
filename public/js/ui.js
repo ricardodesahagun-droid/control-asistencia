@@ -138,14 +138,20 @@ export function hoyISO(dias = 0) {
 export const NOMBRES_INC = {
   retardo: 'Retardo', falta: 'Falta', omision_entrada: 'Sin entrada', omision_salida: 'Sin salida',
   fuera_geocerca: 'Fuera de zona', horas_extra: 'Horas extra', jornada_excedida: 'Jornada excedida',
-  no_programado: 'No programado', corregida: 'Corregido',
+  no_programado: 'No programado', corregida: 'Corregido', contingencia: 'Sin conexión',
+  sin_ubicacion: 'Sin ubicación',
 };
 const CLASE_INC = {
   retardo: 'ambar', falta: 'rojo', omision_entrada: 'rojo', omision_salida: 'rojo', fuera_geocerca: 'ambar',
-  horas_extra: 'azul', jornada_excedida: 'rojo', no_programado: 'gris', corregida: 'violeta',
+  horas_extra: 'azul', jornada_excedida: 'rojo', no_programado: 'gris', corregida: 'violeta', sin_ubicacion: 'ambar',
 };
+export const TIPOS_JUSTIFICACION = {
+  permiso: 'Permiso', vacaciones: 'Vacaciones', incapacidad: 'Incapacidad', falta_justificada: 'Falta justificada',
+  descanso: 'Descanso o cambio de rol', comision: 'Comisión de trabajo', falla_tecnica: 'Falla técnica', otro: 'Otro',
+};
+export const nombreJustificacion = (t) => (TIPOS_JUSTIFICACION[t] || t).toLowerCase();
 export function etiquetaInc(i) {
-  if (i.startsWith('justificada:')) return html`<span class="chip verde">${i.split(':')[1].replace('_', ' ')}</span>`;
+  if (i.startsWith('justificada:')) return html`<span class="chip verde">${nombreJustificacion(i.split(':')[1])}</span>`;
   return html`<span class="chip ${CLASE_INC[i] || 'gris'}">${NOMBRES_INC[i] || i}</span>`;
 }
 export const ESTADOS = {
@@ -165,6 +171,7 @@ export function celdaHora(c) {
   return html`<span class="hora-celda ${c.dentro_geocerca === 0 ? 'fuera' : ''}">
     <b>${c.hora}</b>${c.original ? html`<s title="Registro original">${c.original.slice(11)}</s>` : ''}
     ${c.origen === 'correccion' ? html`<small class="tenue">manual</small>` : ''}
+    ${c.contingencia ? html`<small class="tenue" title="Guardado en el celular sin conexión${c.recibido ? `; llegó el ${c.recibido}` : ''}">sin conexión</small>` : ''}
   </span>`;
 }
 

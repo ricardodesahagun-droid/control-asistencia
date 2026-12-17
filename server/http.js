@@ -1,13 +1,14 @@
 // Utilidades HTTP: errores y validación de entradas.
 
 export class ErrorHttp extends Error {
-  constructor(status, mensaje) {
+  constructor(status, mensaje, codigo) {
     super(mensaje);
     this.status = status;
+    this.codigo = codigo;
   }
 }
 
-export const falla = (status, mensaje) => { throw new ErrorHttp(status, mensaje); };
+export const falla = (status, mensaje, codigo) => { throw new ErrorHttp(status, mensaje, codigo); };
 
 /** Texto limpio. opciones: { requerido, max, min, nombre } */
 export function texto(v, { requerido = false, max = 200, min = 0, nombre = 'campo' } = {}) {

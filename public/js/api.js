@@ -1,6 +1,7 @@
 // Cliente de la API: envía el token CSRF y normaliza errores.
 let csrf = null;
 export const fijarCsrf = (t) => { csrf = t; };
+export const hayCsrf = () => Boolean(csrf);
 
 export class ErrorApi extends Error {
   constructor(status, mensaje, codigo) { super(mensaje); this.status = status; this.codigo = codigo; }

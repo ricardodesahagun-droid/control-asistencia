@@ -11,7 +11,7 @@ import { abrirBD, bd, usarBD, transaccion } from './db.js';
 import { falla } from './http.js';
 import { hashPassword, insertarChecada, registrarBitacora, sha256 } from './seguridad.js';
 import { AVISO_PRIVACIDAD, ACUERDO_REGISTRO, rellenar } from './plantillas.js';
-import { localAUtc, sumarDias, hoyLocal, esHora, partesLocales } from './services/tiempo.js';
+import { localAUtc, sumarDias, hoyLocal, esHora, partesLocales, diasEntre } from './services/tiempo.js';
 import { turnoTrabajaEn } from './services/jornada.js';
 import { evaluarRegistro } from './services/geocerca.js';
 
@@ -68,6 +68,8 @@ export function cargarDemo(db, { ahora = Date.now() } = {}) {
       almacen: Number(turno.run('Almacén L a S', '07:00', 8, 'semanal', '1111110', 1, 1, null).lastInsertRowid),
       ruta: Number(turno.run('Ruta L a S', '06:00', 10, 'semanal', '1111110', 1, 1, null).lastInsertRowid),
     };
+    // Oficina: de 9 a 6 con una hora de comida que no cuenta como jornada
+    db.prepare('UPDATE turnos SET descanso_min = 60 WHERE id = ?').run(T.oficina);
 
     const hash = hashPassword(PASSWORD_DEMO);
     const emp = db.prepare(`INSERT INTO empleados (numero, nombre, puesto, rol, centro_id, turno_id, modalidad,
@@ -90,6 +92,9 @@ export function cargarDemo(db, { ahora = Date.now() } = {}) {
     const ids = Object.fromEntries(personas.map((p) => [p[0], Number(emp.run(...p.slice(0, 7),
       p[7]?.[0] ?? null, p[7]?.[1] ?? null, p[7]?.[2] ?? null, p[7] ? 150 : null, hash).lastInsertRowid)]));
     db.prepare('UPDATE empleados SET creado_en = ?').run(localAUtc(sumarDias(inicioDemo, -1), '08:00', TZ).toISOString());
+    // CURP genérica (la que usa el SAT para personas extranjeras): los datos son ficticios. A una persona le falta,
+    // para mostrar el aviso de datos que piden las disposiciones de la STPS.
+    db.prepare(`UPDATE empleados SET curp = 'XEXX010101HNEXXXA4' WHERE id <> ?`).run(ids.C003);
     db.prepare('INSERT INTO supervisor_centros (supervisor_id, centro_id) VALUES (?, ?)').run(ids.SUP01, CEDIS);
 
     // Aceptación de documentos
@@ -144,6 +149,13 @@ export function cargarDemo(db, { ahora = Date.now() } = {}) {
         }
         const ip = '10.0.0.' + entre(2, 250);
         eventos.push({ id, tipo: 'entrada', t: llegada, ip, ...pEntrada });
+        // Quien sale de la oficina a comer registra su salida y su regreso: la jornada queda en dos tramos
+        if (p[0] === 'O001') {
+          const n = diasEntre(inicioDemo, f);
+          const comida = inicio + 5 * 3600000 + ((n * 7) % 20) * 60000; // entre 14:00 y 14:19
+          eventos.push({ id, tipo: 'salida', t: comida, ip, ...cerca(c.lat, c.lng) });
+          eventos.push({ id, tipo: 'entrada', t: comida + (55 + ((n * 3) % 10)) * 60000, ip, ...cerca(c.lat, c.lng) });
+        }
         if (!omitirSalida) eventos.push({ id, tipo: 'salida', t: salida, ip, ...pSalida });
       }
     }

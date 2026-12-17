@@ -3,7 +3,8 @@ import { bd, transaccion } from '../db.js';
 import { requiere, filtroVisibles, cerrarSesionesDe } from '../auth.js';
 import { hashPassword, validarPassword, registrarBitacora } from '../seguridad.js';
 import { texto, numero, opcion, booleano, falla, ipDe } from '../http.js';
-import { esFecha, esHora } from '../services/tiempo.js';
+import { esFecha, esHora, hoyLocal, sumarDias } from '../services/tiempo.js';
+import { empresa } from './auth.js';
 import { MODALIDADES } from '../services/geocerca.js';
 import { candadoCuenta } from '../demo.js';
 
@@ -22,7 +23,8 @@ r.get('/empleados', requiere('admin', 'rrhh', 'supervisor'), (req, res) => {
       (SELECT group_concat(centro_id) FROM supervisor_centros WHERE supervisor_id = e.id) AS centros_supervisa,
       (SELECT COUNT(DISTINCT documento) FROM consentimientos k WHERE k.empleado_id = e.id
          AND k.version = (SELECT version_documentos FROM empresa WHERE id = 1)) AS documentos_aceptados,
-      l.creada_en AS llave_creada_en, l.dispositivo AS llave_dispositivo, l.ultimo_uso AS llave_ultimo_uso
+      l.creada_en AS llave_creada_en, l.dispositivo AS llave_dispositivo, l.ultimo_uso AS llave_ultimo_uso,
+      (SELECT ultimo_dia FROM bajas b WHERE b.empleado_id = e.id AND b.reingreso IS NULL ORDER BY b.id DESC LIMIT 1) AS ultimo_dia
     FROM empleados e LEFT JOIN llaves l ON l.empleado_id = e.id LEFT JOIN centros c ON c.id = e.centro_id LEFT JOIN turnos t ON t.id = e.turno_id
     WHERE ${f.sql} ORDER BY e.activo DESC, e.nombre`).all(...f.params);
   const veDomicilio = ['admin', 'rrhh'].includes(req.usuario.rol);
@@ -37,7 +39,8 @@ function leerEmpleado(b, usuario, esNuevo) {
   const datos = {
     numero: texto(b.numero, { requerido: true, max: 30, nombre: 'número de empleado' }),
     nombre: texto(b.nombre, { requerido: true, max: 120, nombre: 'nombre' }),
-    puesto: texto(b.puesto, { max: 80, nombre: 'puesto' }),
+    // Nombre, CURP y puesto son los datos del trabajador que piden las disposiciones de la STPS (Cuarta)
+    puesto: texto(b.puesto, { requerido: true, max: 80, nombre: 'puesto' }),
     curp: texto(b.curp, { max: 18, nombre: 'CURP' })?.toUpperCase() ?? null,
     rol: opcion(b.rol || 'empleado', ROLES, { nombre: 'rol' }),
     centro_id: numero(b.centro_id, { entero: true, min: 1, nombre: 'centro' }),
@@ -67,6 +70,35 @@ function leerEmpleado(b, usuario, esNuevo) {
   return { datos, centros };
 }
 
+/**
+ * Guarda desde qué fecha aplica el turno asignado. Así, reasignar un turno no cambia el cálculo de los días anteriores.
+ * La primera vez que cambia, se guarda también el turno anterior como vigente desde siempre.
+ */
+function asignarTurno(db, empleadoId, turnoAnterior, turnoNuevo, desde, actorId) {
+  const ultima = db.prepare('SELECT * FROM asignaciones_turno WHERE empleado_id = ? ORDER BY desde DESC LIMIT 1').get(empleadoId);
+  if (!ultima) {
+    if (desde === '0000-01-01') {
+      db.prepare('INSERT INTO asignaciones_turno (empleado_id, turno_id, desde, creado_por) VALUES (?, ?, ?, ?)').run(empleadoId, turnoNuevo, desde, actorId);
+      return;
+    }
+    db.prepare(`INSERT INTO asignaciones_turno (empleado_id, turno_id, desde, creado_por) VALUES (?, ?, '0000-01-01', ?)`).run(empleadoId, turnoAnterior, actorId);
+  } else if (desde < ultima.desde) {
+    falla(400, `El cambio de turno no puede aplicar antes del ${ultima.desde}, fecha del último cambio.`);
+  }
+  db.prepare(`INSERT INTO asignaciones_turno (empleado_id, turno_id, desde, creado_por) VALUES (?, ?, ?, ?)
+    ON CONFLICT (empleado_id, desde) DO UPDATE SET turno_id = excluded.turno_id, creado_por = excluded.creado_por`).run(empleadoId, turnoNuevo, desde, actorId);
+}
+
+/** Fecha desde la que aplica un cambio (hoy si no se indica). Se permite hasta 31 días atrás, para registrar cambios tardíos. */
+function fechaCambio(v, nombre) {
+  const hoy = hoyLocal(empresa().zona_horaria);
+  if (v === undefined || v === null || v === '') return hoy;
+  if (!esFecha(v)) falla(400, `La fecha ${nombre} no es válida.`);
+  if (v > hoy) falla(400, `La fecha ${nombre} no puede ser futura.`);
+  if (v < sumarDias(hoy, -31)) falla(400, `La fecha ${nombre} no puede ser de hace más de 31 días.`);
+  return v;
+}
+
 function guardarSupervision(db, id, rol, centros) {
   db.prepare('DELETE FROM supervisor_centros WHERE supervisor_id = ?').run(id);
   if (rol !== 'supervisor') return;
@@ -85,6 +117,7 @@ r.post('/empleados', requiere('admin', 'rrhh'), (req, res) => {
         :domicilio_direccion, :domicilio_lat, :domicilio_lng, :domicilio_radio_m, :password_hash, 1)`)
       .run({ ...datos, password_hash: hashPassword(req.body.password) }).lastInsertRowid);
     guardarSupervision(db, nuevo, datos.rol, centros);
+    asignarTurno(db, nuevo, null, datos.turno_id, '0000-01-01', req.usuario.id);
     registrarBitacora(db, { actor: req.usuario, accion: 'alta_empleado', entidad: 'empleado', entidadId: nuevo, detalle: { ...datos, centros_supervisa: centros }, ip: ipDe(req) });
     return nuevo;
   });
@@ -100,15 +133,19 @@ r.put('/empleados/:id', requiere('admin', 'rrhh'), (req, res) => {
   if (['admin', 'rrhh'].includes(antes.rol) && req.usuario.rol !== 'admin') falla(403, 'Solo un administrador puede editar a este usuario.');
   const { datos, centros } = leerEmpleado(req.body || {}, req.usuario, false);
   if (id === req.usuario.id && datos.rol !== antes.rol) falla(400, 'No puede cambiar su propio rol.');
+  const turnoCambia = datos.turno_id !== antes.turno_id;
+  const turnoDesde = turnoCambia ? fechaCambio(req.body?.turno_desde, 'del cambio de turno') : null;
   transaccion(db, () => {
     if (db.prepare('SELECT 1 FROM empleados WHERE numero = ? AND id <> ?').get(datos.numero, id)) falla(409, 'Ya existe un empleado con ese número.');
     db.prepare(`UPDATE empleados SET numero = :numero, nombre = :nombre, puesto = :puesto, curp = :curp, rol = :rol,
       centro_id = :centro_id, turno_id = :turno_id, modalidad = :modalidad, domicilio_direccion = :domicilio_direccion,
       domicilio_lat = :domicilio_lat, domicilio_lng = :domicilio_lng, domicilio_radio_m = :domicilio_radio_m WHERE id = :id`).run({ ...datos, id });
     guardarSupervision(db, id, datos.rol, centros);
+    if (turnoCambia) asignarTurno(db, id, antes.turno_id, datos.turno_id, turnoDesde, req.usuario.id);
     const cambios = {};
     for (const k of Object.keys(datos)) if (antes[k] !== datos[k]) cambios[k] = { antes: antes[k], despues: datos[k] };
-    registrarBitacora(db, { actor: req.usuario, accion: 'edicion_empleado', entidad: 'empleado', entidadId: id, detalle: { cambios, centros_supervisa: centros }, ip: ipDe(req) });
+    registrarBitacora(db, { actor: req.usuario, accion: 'edicion_empleado', entidad: 'empleado', entidadId: id,
+      detalle: { cambios, centros_supervisa: centros, ...(turnoCambia ? { turno_desde: turnoDesde } : {}) }, ip: ipDe(req) });
     if (cambios.rol) cerrarSesionesDe(id);
   });
   res.json({ ok: true });
@@ -124,10 +161,23 @@ r.post('/empleados/:id/estatus', requiere('admin', 'rrhh'), (req, res) => {
   if (!emp) falla(404, 'Empleado no encontrado.');
   candadoCuenta(id);
   if (['admin', 'rrhh'].includes(emp.rol) && req.usuario.rol !== 'admin') falla(403, 'Solo un administrador puede hacerlo.');
+  if (Boolean(activo) === Boolean(emp.activo)) falla(409, activo ? 'El trabajador ya está activo.' : 'El trabajador ya está dado de baja.');
+  // Baja: último día laborado (hoy si no se indica). Reactivación: primer día de trabajo (hoy si no se indica).
+  // Así los días en que la persona no trabajaba en la empresa no aparecen como faltas.
+  const fecha = activo ? fechaCambio(req.body?.reingreso, 'de reingreso') : fechaCambio(req.body?.ultimo_dia, 'del último día de trabajo');
   transaccion(db, () => {
     db.prepare('UPDATE empleados SET activo = ? WHERE id = ?').run(activo, id);
-    if (!activo) cerrarSesionesDe(id);
-    registrarBitacora(db, { actor: req.usuario, accion: activo ? 'reactivacion_empleado' : 'baja_empleado', entidad: 'empleado', entidadId: id, detalle: { motivo }, ip: ipDe(req) });
+    if (activo) {
+      const b = db.prepare('SELECT * FROM bajas WHERE empleado_id = ? AND reingreso IS NULL ORDER BY id DESC LIMIT 1').get(id);
+      // Puede ser el mismo día (por ejemplo, si la baja fue un error); antes, nunca.
+      if (b && fecha < b.ultimo_dia) falla(400, `El reingreso no puede ser anterior al último día de trabajo (${b.ultimo_dia}).`);
+      if (b) db.prepare('UPDATE bajas SET reingreso = ? WHERE id = ?').run(fecha, b.id);
+    } else {
+      db.prepare('INSERT INTO bajas (empleado_id, ultimo_dia, motivo, creado_por) VALUES (?, ?, ?, ?)').run(id, fecha, motivo, req.usuario.id);
+      cerrarSesionesDe(id);
+    }
+    registrarBitacora(db, { actor: req.usuario, accion: activo ? 'reactivacion_empleado' : 'baja_empleado', entidad: 'empleado', entidadId: id,
+      detalle: activo ? { reingreso: fecha } : { motivo, ultimo_dia: fecha }, ip: ipDe(req) });
   });
   res.json({ ok: true });
 });
@@ -210,25 +260,45 @@ function leerTurno(b) {
     nombre: texto(b.nombre, { requerido: true, max: 80, nombre: 'nombre' }),
     hora_inicio: b.hora_inicio,
     horas: numero(b.horas, { requerido: true, min: 1, max: 24, nombre: 'duración' }),
+    descanso_min: numero(b.descanso_min ?? 0, { entero: true, min: 0, max: 240, nombre: 'tiempo de comida o descanso' }),
     tipo: opcion(b.tipo || 'semanal', ['semanal', 'ciclico'], { nombre: 'tipo' }),
     dias: typeof b.dias === 'string' && /^[01]{7}$/.test(b.dias) ? b.dias : '1111100',
     dias_trabajo: numero(b.dias_trabajo ?? 1, { entero: true, min: 1, max: 30, nombre: 'días de trabajo' }),
     dias_descanso: numero(b.dias_descanso ?? 1, { entero: true, min: 0, max: 30, nombre: 'días de descanso' }),
-    fecha_ciclo: b.fecha_ciclo || null,
+    fecha_ciclo: b.tipo === 'ciclico' ? b.fecha_ciclo || null : null,
     activo: b.activo === undefined ? 1 : booleano(b.activo) ? 1 : 0,
   };
   if (!esHora(d.hora_inicio)) falla(400, 'La hora de inicio no es válida (HH:MM).');
   if (d.tipo === 'ciclico' && !esFecha(d.fecha_ciclo)) falla(400, 'Indique la fecha de inicio del ciclo.');
   if (d.tipo === 'semanal' && d.dias === '0000000') falla(400, 'Seleccione al menos un día laboral.');
+  if (d.descanso_min >= d.horas * 60) falla(400, 'El tiempo de comida o descanso debe ser menor que la duración del turno.');
   return d;
+}
+
+const CAMPOS_HORARIO = ['hora_inicio', 'horas', 'descanso_min', 'tipo', 'dias', 'dias_trabajo', 'dias_descanso', 'fecha_ciclo'];
+
+/**
+ * Guarda el horario nuevo de un turno con la fecha desde la que aplica. Los días anteriores se siguen calculando
+ * con el horario que tenían. La primera vez, se guarda también el horario anterior como vigente desde siempre.
+ */
+function guardarVersionTurno(db, antes, d, desde) {
+  const ins = db.prepare(`INSERT INTO turno_versiones (turno_id, desde, hora_inicio, horas, descanso_min, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo)
+    VALUES (:turno_id, :desde, :hora_inicio, :horas, :descanso_min, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo)
+    ON CONFLICT (turno_id, desde) DO UPDATE SET hora_inicio = excluded.hora_inicio, horas = excluded.horas, descanso_min = excluded.descanso_min,
+      tipo = excluded.tipo, dias = excluded.dias, dias_trabajo = excluded.dias_trabajo, dias_descanso = excluded.dias_descanso, fecha_ciclo = excluded.fecha_ciclo`);
+  const horario = (t) => Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, t[k] ?? null]));
+  const ultima = db.prepare('SELECT desde FROM turno_versiones WHERE turno_id = ? ORDER BY desde DESC LIMIT 1').get(antes.id);
+  if (!ultima) ins.run({ turno_id: antes.id, desde: '0000-01-01', ...horario(antes) });
+  else if (desde < ultima.desde) falla(400, `El cambio de horario no puede aplicar antes del ${ultima.desde}, fecha del último cambio.`);
+  ins.run({ turno_id: antes.id, desde, ...horario(d) });
 }
 
 r.post('/turnos', requiere('admin', 'rrhh'), (req, res) => {
   const db = bd();
   const d = leerTurno(req.body || {});
   const id = transaccion(db, () => {
-    const nuevo = Number(db.prepare(`INSERT INTO turnos (nombre, hora_inicio, horas, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo, activo)
-      VALUES (:nombre, :hora_inicio, :horas, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo, :activo)`).run(d).lastInsertRowid);
+    const nuevo = Number(db.prepare(`INSERT INTO turnos (nombre, hora_inicio, horas, descanso_min, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo, activo)
+      VALUES (:nombre, :hora_inicio, :horas, :descanso_min, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo, :activo)`).run(d).lastInsertRowid);
     registrarBitacora(db, { actor: req.usuario, accion: 'alta_turno', entidad: 'turno', entidadId: nuevo, detalle: d, ip: ipDe(req) });
     return nuevo;
   });
@@ -241,12 +311,18 @@ r.put('/turnos/:id', requiere('admin', 'rrhh'), (req, res) => {
   const antes = db.prepare('SELECT * FROM turnos WHERE id = ?').get(id);
   if (!antes) falla(404, 'Turno no encontrado.');
   const d = leerTurno(req.body || {});
+  // Solo cuentan los campos que usa el tipo de turno (un turno semanal ignora los del ciclo, y al revés)
+  const ignorar = d.tipo === 'ciclico' ? ['dias'] : ['dias_trabajo', 'dias_descanso', 'fecha_ciclo'];
+  const horarioCambia = antes.tipo !== d.tipo || CAMPOS_HORARIO.some((k) => !ignorar.includes(k) && String(antes[k] ?? '') !== String(d[k] ?? ''));
+  const desde = horarioCambia ? fechaCambio(req.body?.desde, 'del cambio de horario') : null;
   transaccion(db, () => {
-    db.prepare(`UPDATE turnos SET nombre = :nombre, hora_inicio = :hora_inicio, horas = :horas, tipo = :tipo, dias = :dias,
+    if (horarioCambia) guardarVersionTurno(db, antes, d, desde);
+    db.prepare(`UPDATE turnos SET nombre = :nombre, hora_inicio = :hora_inicio, horas = :horas, descanso_min = :descanso_min, tipo = :tipo, dias = :dias,
       dias_trabajo = :dias_trabajo, dias_descanso = :dias_descanso, fecha_ciclo = :fecha_ciclo, activo = :activo WHERE id = :id`).run({ ...d, id });
     const cambios = {};
     for (const k of Object.keys(d)) if (antes[k] !== d[k]) cambios[k] = { antes: antes[k], despues: d[k] };
-    registrarBitacora(db, { actor: req.usuario, accion: 'edicion_turno', entidad: 'turno', entidadId: id, detalle: cambios, ip: ipDe(req) });
+    registrarBitacora(db, { actor: req.usuario, accion: 'edicion_turno', entidad: 'turno', entidadId: id,
+      detalle: { ...cambios, ...(horarioCambia ? { horario_desde: desde } : {}) }, ip: ipDe(req) });
   });
   res.json({ ok: true });
 });

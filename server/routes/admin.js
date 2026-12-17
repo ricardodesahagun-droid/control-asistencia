@@ -23,7 +23,8 @@ r.put('/empresa', requiere('admin'), (req, res) => {
   const antes = empresa();
   const d = {
     nombre: texto(b.nombre, { requerido: true, max: 150, nombre: 'nombre' }),
-    rfc: texto(b.rfc, { max: 13, nombre: 'RFC' })?.toUpperCase() ?? null,
+    rfc: texto(b.rfc, { max: 20, nombre: 'RFC' })?.toUpperCase().replace(/[\s-]/g, '') || null,
+    registro_patronal: texto(b.registro_patronal, { max: 20, nombre: 'registro patronal' })?.toUpperCase() ?? null,
     domicilio: texto(b.domicilio, { max: 300, nombre: 'domicilio' }),
     industria: texto(b.industria, { max: 40, nombre: 'industria' }) || 'general',
     zona_horaria: texto(b.zona_horaria, { requerido: true, max: 60, nombre: 'zona horaria' }),
@@ -31,6 +32,7 @@ r.put('/empresa', requiere('admin'), (req, res) => {
     etiqueta_centro: texto(b.etiqueta_centro, { requerido: true, max: 40, nombre: 'etiqueta' }),
     color_primario: /^#[0-9a-fA-F]{6}$/.test(b.color_primario || '') ? b.color_primario : antes.color_primario,
     exigir_geocerca: booleano(b.exigir_geocerca) ? 1 : 0,
+    permitir_contingencia: b.permitir_contingencia === undefined ? antes.permitir_contingencia : booleano(b.permitir_contingencia) ? 1 : 0,
     precision_max_m: numero(b.precision_max_m, { requerido: true, entero: true, min: 10, max: 5000, nombre: 'precisión máxima' }),
     limite_jornada_h: numero(b.limite_jornada_h, { requerido: true, min: 1, max: 48, nombre: 'límite de jornada' }),
     aviso_privacidad: texto(b.aviso_privacidad, { requerido: true, max: 30000, nombre: 'aviso de privacidad' }),
@@ -41,6 +43,8 @@ r.put('/empresa', requiere('admin'), (req, res) => {
       : numero(b.selfie_dias, { requerido: true, entero: true, min: 1, max: 365, nombre: 'plazo de conservación de fotografías' }),
   };
   try { new Intl.DateTimeFormat('es', { timeZone: d.zona_horaria }); } catch { falla(400, 'Zona horaria no válida.'); }
+  if (d.rfc && d.rfc !== antes.rfc?.toUpperCase().replace(/[\s-]/g, '') && !/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(d.rfc)) falla(400, 'El RFC no tiene un formato válido (12 caracteres para persona moral, 13 para persona física).');
+  if (d.registro_patronal && !/^[A-Z0-9-]{8,20}$/.test(d.registro_patronal)) falla(400, 'El registro patronal no es válido.');
   if (b.logo !== undefined) {
     if (b.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(b.logo)) falla(400, 'El logo debe ser PNG, JPG o WEBP.');
     if (b.logo && b.logo.length > 400000) falla(400, 'El logo es demasiado grande (máx. 300 KB).');
@@ -49,7 +53,7 @@ r.put('/empresa', requiere('admin'), (req, res) => {
   // Demostración pública: se pueden probar las reglas (tolerancia, geocerca, verificación de identidad...),
   // pero no los textos que todos los visitantes ven (nombre, documentos legales, logotipo).
   if (modoDemo()) {
-    const fijos = { nombre: 'el nombre', rfc: 'el RFC', domicilio: 'el domicilio', etiqueta_centro: 'la etiqueta de los centros',
+    const fijos = { nombre: 'el nombre', rfc: 'el RFC', registro_patronal: 'el registro patronal', domicilio: 'el domicilio', etiqueta_centro: 'la etiqueta de los centros',
       aviso_privacidad: 'el aviso de privacidad', acuerdo_registro: 'el acuerdo de registro', logo: 'el logotipo' };
     const igual = (a, b) => String(a ?? '').replace(/\r\n/g, '\n').trim() === String(b ?? '').replace(/\r\n/g, '\n').trim();
     const cambiados = Object.keys(fijos).filter((k) => !igual(d[k], antes[k]));
@@ -60,7 +64,7 @@ r.put('/empresa', requiere('admin'), (req, res) => {
   }
   const docsCambiaron = d.aviso_privacidad !== antes.aviso_privacidad || d.acuerdo_registro !== antes.acuerdo_registro;
   transaccion(db, () => {
-    db.prepare(`UPDATE empresa SET nombre=:nombre, rfc=:rfc, domicilio=:domicilio, industria=:industria, zona_horaria=:zona_horaria,
+    db.prepare(`UPDATE empresa SET nombre=:nombre, rfc=:rfc, registro_patronal=:registro_patronal, permitir_contingencia=:permitir_contingencia, domicilio=:domicilio, industria=:industria, zona_horaria=:zona_horaria,
       tolerancia_min=:tolerancia_min, etiqueta_centro=:etiqueta_centro, color_primario=:color_primario, exigir_geocerca=:exigir_geocerca,
       precision_max_m=:precision_max_m, limite_jornada_h=:limite_jornada_h, aviso_privacidad=:aviso_privacidad, acuerdo_registro=:acuerdo_registro,
       llave_modalidades=:llave_modalidades, selfie_modalidades=:selfie_modalidades, selfie_dias=:selfie_dias, logo=:logo, version_documentos = version_documentos + :inc, actualizado_en = :ahora WHERE id = 1`)

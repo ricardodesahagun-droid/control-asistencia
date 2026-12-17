@@ -89,13 +89,22 @@ function insertarBitacora(db, { actor, accion, entidad = null, entidadId = null,
 }
 
 // ---- Cadena de checadas ----
-const camposChecada = (c) => [c.empleado_id, c.tipo, c.fecha_hora, c.origen, c.centro_id ?? null, c.lat ?? null,
-  c.lng ?? null, c.precision_m ?? null, c.distancia_m ?? null, c.dentro_geocerca ?? null, c.ip ?? null,
-  c.user_agent ?? null, c.registrado_por ?? null, c.correccion_id ?? null,
-  // Campos agregados después: solo entran al sello cuando existen, así los registros anteriores siguen verificando.
-  // 'lugar' (v1.0) y la verificación de identidad (v1.1). Si hay verificación, 'lugar' ocupa su posición aunque sea nulo.
-  ...(c.lugar != null || c.verificacion != null || c.selfie_sha256 != null ? [c.lugar ?? null] : []),
-  ...(c.verificacion != null || c.selfie_sha256 != null ? [c.verificacion ?? null, c.selfie_sha256 ?? null] : [])];
+// Campos agregados después de la v1.0, por grupos. Un grupo entra al sello solo si él o uno posterior tiene datos:
+// así los registros anteriores siguen verificando y cada campo ocupa siempre la misma posición.
+const GRUPOS_CHECADA = [
+  ['lugar'],                                            // v1.0
+  ['verificacion', 'selfie_sha256'],                    // v1.1: verificación de identidad
+  ['contingencia', 'hora_dispositivo', 'recibido_en'],  // v1.3: registro sin conexión
+];
+const camposChecada = (c) => {
+  const base = [c.empleado_id, c.tipo, c.fecha_hora, c.origen, c.centro_id ?? null, c.lat ?? null,
+    c.lng ?? null, c.precision_m ?? null, c.distancia_m ?? null, c.dentro_geocerca ?? null, c.ip ?? null,
+    c.user_agent ?? null, c.registrado_por ?? null, c.correccion_id ?? null];
+  let ultimo = -1;
+  GRUPOS_CHECADA.forEach((g, i) => { if (g.some((k) => c[k] != null)) ultimo = i; });
+  for (let i = 0; i <= ultimo; i++) base.push(...GRUPOS_CHECADA[i].map((k) => c[k] ?? null));
+  return base;
+};
 
 export function insertarChecada(db, c) {
   return conCandado(db, () => insertarChecadaSellada(db, c));
@@ -106,12 +115,14 @@ function insertarChecadaSellada(db, c) {
   const hashPrev = prev?.hash ?? HASH_GENESIS;
   const fila = { origen: 'movil', centro_id: null, lat: null, lng: null, precision_m: null, distancia_m: null,
     dentro_geocerca: null, ip: null, user_agent: null, registrado_por: null, correccion_id: null, lugar: null,
-    verificacion: null, selfie_sha256: null, ...c };
+    verificacion: null, selfie_sha256: null, contingencia: null, hora_dispositivo: null, recibido_en: null, id_cliente: null, ...c };
   const hash = sha256(hashPrev + canonico(camposChecada(fila)));
   const r = db.prepare(`INSERT INTO checadas (empleado_id, tipo, fecha_hora, origen, centro_id, lat, lng, precision_m,
-      distancia_m, dentro_geocerca, ip, user_agent, registrado_por, correccion_id, lugar, verificacion, selfie_sha256, hash_prev, hash)
+      distancia_m, dentro_geocerca, ip, user_agent, registrado_por, correccion_id, lugar, verificacion, selfie_sha256,
+      contingencia, hora_dispositivo, recibido_en, id_cliente, hash_prev, hash)
     VALUES (:empleado_id, :tipo, :fecha_hora, :origen, :centro_id, :lat, :lng, :precision_m, :distancia_m,
-      :dentro_geocerca, :ip, :user_agent, :registrado_por, :correccion_id, :lugar, :verificacion, :selfie_sha256, :hash_prev, :hash)`)
+      :dentro_geocerca, :ip, :user_agent, :registrado_por, :correccion_id, :lugar, :verificacion, :selfie_sha256,
+      :contingencia, :hora_dispositivo, :recibido_en, :id_cliente, :hash_prev, :hash)`)
     .run({ ...fila, hash_prev: hashPrev, hash });
   return Number(r.lastInsertRowid);
 }

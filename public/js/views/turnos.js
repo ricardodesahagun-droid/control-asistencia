@@ -5,8 +5,11 @@ const DIAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const NOMBRE_DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
 const PLANTILLAS = [
-  { nombre: 'Administrativo L a V', hora_inicio: '09:00', horas: 9, tipo: 'semanal', dias: '1111100' },
+  { nombre: 'Administrativo L a V', hora_inicio: '09:00', horas: 9, descanso_min: 60, tipo: 'semanal', dias: '1111100' },
   { nombre: 'Matutino L a S', hora_inicio: '07:00', horas: 8, tipo: 'semanal', dias: '1111110' },
+  { nombre: 'Vespertino L a S', hora_inicio: '15:00', horas: 7.5, tipo: 'semanal', dias: '1111110' },
+  { nombre: 'Nocturno L a V', hora_inicio: '22:00', horas: 7, tipo: 'semanal', dias: '1111100' },
+  { nombre: 'Partido (comercio)', hora_inicio: '10:00', horas: 11, descanso_min: 180, tipo: 'semanal', dias: '1111110' },
   { nombre: '12x12 diurno', hora_inicio: '07:00', horas: 12, tipo: 'ciclico', dias_trabajo: 1, dias_descanso: 0 },
   { nombre: '12x12 nocturno', hora_inicio: '19:00', horas: 12, tipo: 'ciclico', dias_trabajo: 1, dias_descanso: 0 },
   { nombre: '24x24', hora_inicio: '07:00', horas: 24, tipo: 'ciclico', dias_trabajo: 1, dias_descanso: 1 },
@@ -39,7 +42,7 @@ export async function mostrar(raiz) {
         </div>
         ${turnos.length ? html`<ul class="lista-simple">${turnos.map((t) => html`
           <li class="${t.activo ? '' : 'inactivo'}"><div><b>${t.nombre}</b><small>${describirTurno(t)}</small>
-            <small class="tenue">${t.horas} h de jornada, ${t.empleados} persona(s)${t.activo ? '' : ', inactivo'}</small></div>
+            <small class="tenue">${t.horas} h de jornada${t.descanso_min ? `, ${t.descanso_min} min de comida o descanso que no cuentan` : ''}, ${t.empleados} persona(s)${t.activo ? '' : ', inactivo'}</small></div>
             <button class="btn-texto" data-editar="${t.id}">Editar</button></li>`)}</ul>`
           : vacio('Aún no hay turnos. Empiece con una plantilla.')}
       </section>`);
@@ -48,18 +51,22 @@ export async function mostrar(raiz) {
   }
 
   async function editar(t = null) {
-    const v = t || { nombre: '', hora_inicio: '07:00', horas: 8, tipo: 'semanal', dias: '1111100', dias_trabajo: 1, dias_descanso: 1, fecha_ciclo: hoyISO(), activo: 1 };
+    const v = t || { nombre: '', hora_inicio: '07:00', horas: 8, descanso_min: 0, tipo: 'semanal', dias: '1111100', dias_trabajo: 1, dias_descanso: 1, fecha_ciclo: hoyISO(), activo: 1 };
     const r = await dialogo({
       titulo: t ? `Editar ${t.nombre}` : 'Nuevo turno',
       ancho: 'ancho',
       cuerpo: html`
         ${!t ? html`<div class="plantillas"><span class="tenue">Plantillas:</span>${PLANTILLAS.map((p, i) => html`<button type="button" class="chip-boton" data-plantilla="${i}">${p.nombre}</button>`)}</div>` : html`
-          <p class="banda-info">Cambiar el horario también cambia el cálculo de retardos de fechas anteriores. Si el horario cambia a partir de hoy, mejor cree un turno nuevo y reasigne al personal.</p>`}
+          <p class="nota">Si cambia el horario, indique abajo desde qué día aplica. Los días anteriores se siguen calculando con el horario que tenían.</p>`}
         <label>Nombre <input name="nombre" required maxlength="80" value="${v.nombre}"></label>
         <div class="fila-campos">
           <label>Hora de inicio <input type="time" name="hora_inicio" required value="${v.hora_inicio}"></label>
-          <label>Duración (horas) <input type="number" name="horas" min="1" max="24" step="0.5" required value="${v.horas}"></label>
+          <label>Duración (horas) <input type="number" name="horas" min="1" max="24" step="0.25" required value="${v.horas}">
+            <small>De la hora de entrada a la de salida.</small></label>
         </div>
+        <label>Comida o descanso que no cuenta como jornada (minutos) <input type="number" name="descanso_min" min="0" max="240" step="5" value="${v.descanso_min || 0}">
+          <small>Por ejemplo 60 para "de 9 a 6 con una hora de comida". Si el trabajador registra su salida y su regreso de comida, se usa lo registrado;
+            si no, se descuenta este tiempo. Si la persona no puede salir del lugar durante su descanso, ese tiempo sí cuenta como jornada (art. 64 LFT): deje 0.</small></label>
         <label>Tipo de programación
           <select name="tipo" id="tipo-turno">
             <option value="semanal" ${v.tipo === 'semanal' ? 'selected' : ''}>Días fijos de la semana</option>
@@ -74,6 +81,7 @@ export async function mostrar(raiz) {
           <label>Primer día del ciclo <input type="date" name="fecha_ciclo" value="${v.fecha_ciclo || hoyISO()}"></label>
         </div>
         <p class="nota" data-ciclico ${v.tipo === 'ciclico' ? '' : 'hidden'}>Para personal que alterna (por ejemplo 24x24), cree dos turnos con fechas de inicio distintas (grupo A y grupo B).</p>
+        ${t ? html`<label>El cambio de horario aplica desde <input type="date" name="desde" value="${hoyISO()}" max="${hoyISO()}" min="${hoyISO(-31)}"></label>` : ''}
         ${t ? html`<label>Estatus <select name="activo"><option value="1" ${t.activo ? 'selected' : ''}>Activo</option><option value="0" ${t.activo ? '' : 'selected'}>Inactivo</option></select></label>` : ''}`,
       acciones: [
         { texto: 'Cancelar', valor: 'null', clase: 'secundario' },
@@ -81,7 +89,7 @@ export async function mostrar(raiz) {
           texto: 'Guardar', valor: 'ok', clase: 'primario', enviar: true,
           alEnviar: async (d) => {
             const datos = {
-              nombre: d.nombre, hora_inicio: d.hora_inicio, horas: Number(d.horas), tipo: d.tipo,
+              nombre: d.nombre, hora_inicio: d.hora_inicio, horas: Number(d.horas), descanso_min: Number(d.descanso_min) || 0, tipo: d.tipo, desde: d.desde || undefined,
               dias: DIAS.map((_, i) => (d[`d${i}`] ? '1' : '0')).join(''),
               dias_trabajo: Number(d.dias_trabajo), dias_descanso: Number(d.dias_descanso), fecha_ciclo: d.fecha_ciclo,
               activo: d.activo === undefined ? true : d.activo === '1',
@@ -107,6 +115,7 @@ export async function mostrar(raiz) {
     f.nombre.value = pl.nombre;
     f.hora_inicio.value = pl.hora_inicio;
     f.horas.value = pl.horas;
+    f.descanso_min.value = pl.descanso_min || 0;
     f.tipo.value = pl.tipo;
     if (pl.dias) DIAS.forEach((_, i) => { f[`d${i}`].checked = pl.dias[i] === '1'; });
     if (pl.tipo === 'ciclico') { f.dias_trabajo.value = pl.dias_trabajo; f.dias_descanso.value = pl.dias_descanso; }

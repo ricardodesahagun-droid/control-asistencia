@@ -1,10 +1,10 @@
 import { api } from '../api.js';
-import { html, montar, $, ico, aviso, dialogo, confirmar, ROLES, vacio, plural } from '../ui.js';
+import { html, montar, $, ico, aviso, dialogo, confirmar, ROLES, vacio, plural, hoyISO, fechaLarga } from '../ui.js';
 import { editorUbicacion } from './mapa.js';
 
 export const MODALIDADES = {
   presencial: ['Presencial', 'Checa en su centro de trabajo; se valida que esté dentro de la zona.'],
-  ruta: ['En ruta', 'Choferes, repartidores, vendedores de campo. Se guarda la ubicación de cada registro, sin zona fija.'],
+  ruta: ['En ruta', 'Trabajo sin lugar fijo: reparto, servicio técnico, ventas o supervisión de campo. Se guarda la ubicación de cada registro, sin zona fija.'],
   remoto: ['Home office', 'Teletrabajo. Se valida contra el domicilio registrado para trabajar desde casa.'],
 };
 
@@ -62,7 +62,8 @@ export async function mostrar(raiz, { estado, ir }) {
               ${e.modalidad !== 'presencial' ? html`<small><span class="chip ${e.modalidad === 'ruta' ? 'azul' : 'violeta'}">${MODALIDADES[e.modalidad][0]}</span>
                 ${e.modalidad === 'remoto' && !e.tiene_domicilio ? html` <span class="chip ambar">sin domicilio</span>` : ''}</small>` : ''}</td>
             <td>${e.turno_nombre || html`<span class="tenue">Sin turno</span>`}</td>
-            <td>${ROLES[e.rol]}${e.bloqueado ? html` <span class="chip rojo">bloqueado</span>` : ''}${!e.activo ? html` <span class="chip gris">baja</span>` : ''}
+            <td>${ROLES[e.rol]}${e.bloqueado ? html` <span class="chip rojo">bloqueado</span>` : ''}${!e.activo ? html` <span class="chip gris" title="${e.ultimo_dia ? `Último día de trabajo: ${e.ultimo_dia}` : ''}">baja</span>` : ''}
+              ${e.activo && puedeEditar && (!e.puesto || ('curp' in e && !e.curp)) ? html`<small><span class="chip ambar" title="Las disposiciones de la STPS piden nombre, CURP y puesto de cada trabajador">faltan datos</span></small>` : ''}
               ${e.llave_creada_en ? html`<small><span class="chip verde" title="Llave de acceso registrada${e.llave_dispositivo ? ` en ${e.llave_dispositivo}` : ''}">${ico('llave')} llave</span></small>` : ''}</td>
             <td>${e.documentos_aceptados >= 2 ? html`<span class="chip verde">aceptados</span>` : html`<span class="chip ambar">pendientes</span>`}</td>
             <td class="acciones-fila">
@@ -102,17 +103,20 @@ export async function mostrar(raiz, { estado, ir }) {
           <label>Nombre completo <input name="nombre" required maxlength="120" value="${emp?.nombre || ''}"></label>
         </div>
         <div class="fila-campos">
-          <label>Puesto <input name="puesto" maxlength="80" value="${emp?.puesto || ''}" placeholder="Chofer, Analista, Auxiliar de almacén…"></label>
-          <label>CURP (opcional) <input name="curp" maxlength="18" value="${emp?.curp || ''}" autocapitalize="characters"></label>
+          <label>Puesto <input name="puesto" required maxlength="80" value="${emp?.puesto || ''}" placeholder="Analista, Cajera, Auxiliar de almacén…"></label>
+          <label>CURP <input name="curp" maxlength="18" value="${emp?.curp || ''}" autocapitalize="characters" pattern="[A-Za-z]{4}[0-9]{6}[HMXhmx][A-Za-z]{5}[A-Za-z0-9][0-9]"
+            ${nuevo ? 'required' : ''}><small>La piden las disposiciones de la STPS junto con el nombre y el puesto. Solo la ven Administración y RR. HH.</small></label>
         </div>
         <div class="fila-campos">
           <label>${etiqueta} asignado
             <select name="centro_id"><option value="">Sin asignar</option>
               ${centros.filter((c) => c.activo || c.id === emp?.centro_id).map((c) => html`<option value="${c.id}" ${c.id === emp?.centro_id ? 'selected' : ''}>${c.nombre}</option>`)}</select></label>
           <label>Turno
-            <select name="turno_id"><option value="">Sin turno fijo</option>
+            <select name="turno_id" id="sel-turno"><option value="">Sin turno fijo</option>
               ${turnos.filter((t) => t.activo || t.id === emp?.turno_id).map((t) => html`<option value="${t.id}" ${t.id === emp?.turno_id ? 'selected' : ''}>${t.nombre}</option>`)}</select></label>
         </div>
+        ${!nuevo ? html`<label id="turno-desde" hidden>El nuevo turno aplica desde <input type="date" name="turno_desde" value="${hoyISO()}" max="${hoyISO()}" min="${hoyISO(-31)}">
+          <small>Los días anteriores se siguen calculando con el turno que tenían.</small></label>` : ''}
         <label>Modalidad de trabajo
           <select name="modalidad" id="sel-modalidad">${Object.entries(MODALIDADES).map(([k, [t]]) => html`<option value="${k}" ${k === (emp?.modalidad || 'presencial') ? 'selected' : ''}>${t}</option>`)}</select>
           <small id="ayuda-modalidad">${MODALIDADES[emp?.modalidad || 'presencial'][1]}</small></label>
@@ -144,7 +148,7 @@ export async function mostrar(raiz, { estado, ir }) {
           alEnviar: async (d) => {
             const datos = {
               numero: d.numero, nombre: d.nombre, puesto: d.puesto, curp: d.curp, rol: d.rol,
-              centro_id: d.centro_id || null, turno_id: d.turno_id || null, password: d.password,
+              centro_id: d.centro_id || null, turno_id: d.turno_id || null, turno_desde: d.turno_desde || undefined, password: d.password,
               modalidad: d.modalidad, domicilio_direccion: d.domicilio_direccion,
               domicilio_lat: editor.punto()?.[0] ?? null, domicilio_lng: editor.punto()?.[1] ?? null,
               domicilio_radio_m: d.modalidad === 'remoto' && editor.punto() ? Number(d.radio_m) || 150 : null,
@@ -164,6 +168,10 @@ export async function mostrar(raiz, { estado, ir }) {
       punto: emp?.domicilio_lat != null ? [emp.domicilio_lat, emp.domicilio_lng] : null,
       avisar: (m) => aviso(m, 'error'),
       alEncontrar: (dir) => { const c = dlg.querySelector('[name=domicilio_direccion]'); if (!c.value) c.value = dir; },
+    });
+    dlg.querySelector('#sel-turno').addEventListener('change', (e) => {
+      const f = dlg.querySelector('#turno-desde');
+      if (f) f.hidden = String(e.target.value) === String(emp?.turno_id ?? '');
     });
     dlg.querySelector('#sel-modalidad').addEventListener('change', (e) => {
       dlg.querySelector('#ayuda-modalidad').textContent = MODALIDADES[e.target.value][1];
@@ -216,14 +224,25 @@ export async function mostrar(raiz, { estado, ir }) {
         if (emp.activo) {
           const r = await dialogo({
             titulo: `Dar de baja a ${emp.nombre}`,
-            cuerpo: html`<p>Ya no podrá ingresar ni checar. Sus registros se conservan para cualquier consulta de la autoridad.</p>
+            cuerpo: html`<p>Ya no podrá ingresar ni checar. Sus registros se conservan para cualquier consulta de la autoridad
+                (las disposiciones de la STPS piden conservarlos al menos un año después de terminada la relación laboral).</p>
+              <label>Último día de trabajo <input type="date" name="ultimo_dia" required value="${hoyISO()}" max="${hoyISO()}" min="${hoyISO(-31)}">
+                <small>Después de esta fecha ya no se esperan jornadas ni se marcan faltas.</small></label>
               <label>Motivo <textarea name="motivo" required maxlength="300" rows="2"></textarea></label>`,
             acciones: [{ texto: 'Cancelar', valor: 'null', clase: 'secundario' }, { texto: 'Dar de baja', valor: 'ok', clase: 'peligro', enviar: true }],
           });
           if (!r) return;
-          try { await api(`/empleados/${emp.id}/estatus`, { metodo: 'POST', datos: { activo: false, motivo: r.datos.motivo } }); aviso('Baja registrada.'); cargar(); } catch (ex) { aviso(ex.message, 'error'); }
-        } else if (await confirmar('Reactivar trabajador', `¿Reactivar a ${emp.nombre}?`, 'Reactivar')) {
-          try { await api(`/empleados/${emp.id}/estatus`, { metodo: 'POST', datos: { activo: true } }); aviso('Trabajador reactivado.'); cargar(); } catch (ex) { aviso(ex.message, 'error'); }
+          try { await api(`/empleados/${emp.id}/estatus`, { metodo: 'POST', datos: { activo: false, motivo: r.datos.motivo, ultimo_dia: r.datos.ultimo_dia } }); aviso('Baja registrada.'); cargar(); } catch (ex) { aviso(ex.message, 'error'); }
+        } else {
+          const r = await dialogo({
+            titulo: `Reactivar a ${emp.nombre}`,
+            cuerpo: html`${emp.ultimo_dia ? html`<p>Último día de trabajo registrado: ${fechaLarga(emp.ultimo_dia)}.</p>` : ''}
+              <label>Primer día de trabajo al reingresar <input type="date" name="reingreso" required value="${hoyISO()}" max="${hoyISO()}" min="${hoyISO(-31)}">
+                <small>Los días entre la baja y el reingreso no cuentan como faltas.</small></label>`,
+            acciones: [{ texto: 'Cancelar', valor: 'null', clase: 'secundario' }, { texto: 'Reactivar', valor: 'ok', clase: 'primario', enviar: true }],
+          });
+          if (!r) return;
+          try { await api(`/empleados/${emp.id}/estatus`, { metodo: 'POST', datos: { activo: true, reingreso: r.datos.reingreso } }); aviso('Trabajador reactivado.'); cargar(); } catch (ex) { aviso(ex.message, 'error'); }
         }
       }
     }

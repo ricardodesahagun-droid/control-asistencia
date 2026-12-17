@@ -67,7 +67,7 @@ export function protegerCsrf(req, res, next) {
     if (host !== req.headers.host) return res.status(403).json({ error: 'Origen no permitido.' });
   }
   if (req.sesion && req.headers['x-csrf-token'] !== req.sesion.csrf) {
-    return res.status(403).json({ error: 'Token de seguridad inválido. Recargue la página.' });
+    return res.status(403).json({ error: 'Token de seguridad inválido. Recargue la página.', codigo: 'CSRF' });
   }
   next();
 }

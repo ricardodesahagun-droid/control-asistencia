@@ -26,6 +26,13 @@ export async function mostrar(raiz, { estado }) {
           <li class="${k.fuera_zona ? 'ambar' : ''}"><b class="num">${k.fuera_zona}</b><span>fuera de zona</span></li>
           <li class="${k.correcciones_pendientes ? 'violeta' : ''}"><a href="#/correcciones"><b class="num">${k.correcciones_pendientes}</b><span>correcciones por revisar</span></a></li>
         </ul>
+        ${d.datos_faltantes && (d.datos_faltantes.patron || d.datos_faltantes.sin_curp || d.datos_faltantes.sin_puesto) ? html`<p class="banda-info">
+          Faltan datos que piden las disposiciones de la STPS para cada registro:
+          ${[d.datos_faltantes.patron && html`el RFC o el registro patronal de la empresa (en <a class="enlace" href="#/configuracion">Configuración</a>)`,
+            d.datos_faltantes.sin_curp && `la CURP de ${d.datos_faltantes.sin_curp === 1 ? '1 trabajador' : `${d.datos_faltantes.sin_curp} trabajadores`}`,
+            d.datos_faltantes.sin_puesto && `el puesto de ${d.datos_faltantes.sin_puesto === 1 ? '1 trabajador' : `${d.datos_faltantes.sin_puesto} trabajadores`}`]
+            .filter(Boolean).map((x, i, l) => html`${i ? (i === l.length - 1 ? ' y ' : ', ') : ''}${x}`)}.
+          ${d.datos_faltantes.sin_curp || d.datos_faltantes.sin_puesto ? html`Complételos en <a class="enlace" href="#/empleados">Personal</a>.` : ''}</p>` : ''}
         ${k.sin_documentos ? html`<p class="banda-info">${k.sin_documentos === 1 ? '1 trabajador no ha aceptado el aviso de privacidad y el acuerdo de registro. Mientras no los acepte, no podrá registrar asistencia' : `${k.sin_documentos} trabajadores no han aceptado el aviso de privacidad y el acuerdo de registro. Mientras no los acepten, no podrán registrar asistencia`}: la aceptación es lo que da valor probatorio al registro.</p>` : ''}
 
         <div class="rejilla-tablero">

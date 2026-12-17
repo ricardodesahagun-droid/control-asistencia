@@ -142,10 +142,10 @@ test('alta de centro, turno y trabajador', async () => {
   idCentro = r.cuerpo.id;
   r = await admin.pedir('/turnos', { metodo: 'POST', datos: { nombre: '12x12 noche', hora_inicio: '19:00', horas: 12, tipo: 'ciclico', dias_trabajo: 1, dias_descanso: 0, fecha_ciclo: '2026-01-01' } });
   assert.equal(r.status, 201);
-  r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'G1', nombre: 'Guardia Uno', rol: 'empleado', centro_id: idCentro, turno_id: r.cuerpo.id, password: 'Inicial123' } });
+  r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'G1', nombre: 'Guardia Uno', puesto: 'Guardia', rol: 'empleado', centro_id: idCentro, turno_id: r.cuerpo.id, password: 'Inicial123' } });
   assert.equal(r.status, 201);
   idGuardia = r.cuerpo.id;
-  r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'G2', nombre: 'Débil', password: '123' } });
+  r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'G2', nombre: 'Débil', puesto: 'Auxiliar', password: '123' } });
   assert.equal(r.status, 400, 'contraseña débil rechazada');
 });
 
@@ -166,7 +166,7 @@ test('bloqueo tras intentos fallidos, sin revelar qué cuentas existen', async (
 });
 
 test('una cuenta dada de baja solo se informa con la contraseña correcta', async () => {
-  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'B1', nombre: 'Baja', rol: 'empleado', password: 'Inicial123' } });
+  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'B1', nombre: 'Baja', puesto: 'Auxiliar', rol: 'empleado', password: 'Inicial123' } });
   bd().prepare('UPDATE empleados SET activo = 0 WHERE id = ?').run(r.cuerpo.id);
   const c = cliente();
   assert.doesNotMatch((await c.entrar('B1', 'mala')).cuerpo.error, /baja/);
@@ -218,7 +218,7 @@ test('checado con GPS dentro y fuera de zona', async () => {
 
 test('modalidades: chofer en ruta y home office', async () => {
   const alta = async (numero, extra) => {
-    const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, rol: 'empleado', centro_id: idCentro, password: 'Inicial123', ...extra } });
+    const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, puesto: 'Auxiliar', rol: 'empleado', centro_id: idCentro, password: 'Inicial123', ...extra } });
     assert.equal(r.status, 201);
     bd().prepare('UPDATE empleados SET debe_cambiar_pw = 0 WHERE id = ?').run(r.cuerpo.id);
     const c = cliente();
@@ -292,7 +292,7 @@ test('corrección: el original se conserva y nadie aprueba la suya', async () =>
 });
 
 test('reporte CSV protegido contra fórmulas', async () => {
-  await admin.pedir(`/empleados/${idGuardia}`, { metodo: 'PUT', datos: { numero: 'G1', nombre: '=HYPERLINK("x")', rol: 'empleado', centro_id: idCentro } });
+  await admin.pedir(`/empleados/${idGuardia}`, { metodo: 'PUT', datos: { numero: 'G1', nombre: '=HYPERLINK("x")', puesto: 'Guardia', rol: 'empleado', centro_id: idCentro } });
   const r = await fetch(`${base}/api/reportes/checadas?formato=csv`, { headers: { Cookie: '' } });
   assert.equal(r.status, 401);
   const csv = await admin.texto('/reportes/checadas?formato=csv');
@@ -302,7 +302,7 @@ test('reporte CSV protegido contra fórmulas', async () => {
 
 // ---------- Correcciones de la auditoría (v1.0.1) ----------
 async function altaStaff(numero, rol, extra = {}) {
-  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, rol, password: 'Inicial123', ...extra } });
+  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, puesto: 'Auxiliar', rol, password: 'Inicial123', ...extra } });
   assert.equal(r.status, 201);
   bd().prepare('UPDATE empleados SET debe_cambiar_pw = 0 WHERE id = ?').run(r.cuerpo.id);
   const c = cliente();
@@ -326,7 +326,7 @@ test('control dual: quien solicita una corrección no puede autorizarla', async 
 
 test('privacidad: el supervisor no ve coordenadas de registros en casa ni la CURP', async () => {
   const R1 = bd().prepare("SELECT id FROM empleados WHERE numero = 'R1'").get().id;
-  await admin.pedir(`/empleados/${R1}`, { metodo: 'PUT', datos: { numero: 'R1', nombre: 'R1', rol: 'empleado', centro_id: idCentro, modalidad: 'remoto',
+  await admin.pedir(`/empleados/${R1}`, { metodo: 'PUT', datos: { numero: 'R1', nombre: 'R1', puesto: 'Auxiliar', rol: 'empleado', centro_id: idCentro, modalidad: 'remoto',
     curp: 'GOMC800101HDFRRR09', domicilio_direccion: 'Casa', domicilio_lat: 19.40, domicilio_lng: -99.20, domicilio_radio_m: 100 } });
   const sup = await altaStaff('S1', 'supervisor', { centro_id: idCentro, centros_supervisa: [idCentro] });
   const hoy = partesLocales(new Date(), 'America/Mexico_City').fecha;
@@ -341,6 +341,9 @@ test('privacidad: el supervisor no ve coordenadas de registros en casa ni la CUR
   assert.ok(enCentro.every((c) => c.lat != null), 'los registros en un centro de trabajo sí muestran ubicación');
   const jornadas = (await sup.pedir(`/reportes/jornadas?desde=${sumarDias(hoy, -1)}&hasta=${hoy}&empleado_id=${R1}`)).cuerpo.filas;
   for (const f of jornadas) for (const c of [f.entrada, f.salida]) if (c?.lugar === 'domicilio') assert.equal(c.lat, null);
+  // Tampoco en los tramos de la jornada (v1.3)
+  const enTramos = jornadas.flatMap((f) => (f.tramos || []).flatMap((t) => [t.entrada, t.salida])).filter((c) => c?.lugar === 'domicilio');
+  assert.ok(enTramos.length > 0 && enTramos.every((c) => c.lat == null && c.lng == null), 'los tramos no muestran el domicilio al supervisor');
   const csv = await sup.texto(`${q}&formato=csv`);
   assert.ok(!csv.includes('19.4003'), 'tampoco en el CSV');
   const emps = (await sup.pedir('/empleados')).cuerpo;
@@ -491,7 +494,7 @@ function celular() {
 }
 
 async function altaTrabajador(numero, extra = {}) {
-  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, rol: 'empleado', password: 'Inicial123', ...extra } });
+  const r = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero, nombre: numero, puesto: 'Auxiliar', rol: 'empleado', password: 'Inicial123', ...extra } });
   assert.equal(r.status, 201);
   bd().prepare('UPDATE empleados SET debe_cambiar_pw = 0 WHERE id = ?').run(r.cuerpo.id);
   const c = cliente();

@@ -71,10 +71,10 @@ Coloque delante un proxy con HTTPS (Caddy, Nginx, IIS) que reenvíe al puerto 30
 
 ## 4. Puesta en marcha en la empresa
 
-1. **Configuración** (Administrador): datos de la empresa, logotipo, tolerancia de retardo y cómo llaman a sus lugares de trabajo (Centro de trabajo, Sucursal, Obra…). **Revise con su asesor legal el aviso de privacidad y el acuerdo de registro** y ajústelos.
+1. **Configuración** (Administrador): datos de la empresa, **RFC o registro patronal** (las disposiciones de la STPS piden al menos uno en cada registro), logotipo, tolerancia de retardo y cómo llaman a sus lugares de trabajo (Centro de trabajo, Sucursal, Obra…). Decida si permite el **registro sin conexión** (activado de forma predeterminada). **Revise con su asesor legal el aviso de privacidad y el acuerdo de registro** y ajústelos.
 2. **Centros de trabajo**: busque la dirección o toque el mapa en la entrada del lugar y defina el radio permitido (100 a 200 m funciona bien con el GPS de un celular).
-3. **Turnos**: use las plantillas (Administrativo, 12x12 diurno y nocturno, 24x24, 12x36). Para personal que se alterna en 24x24, cree dos turnos con fechas de inicio distintas (grupo A y grupo B).
-4. **Personal**: dé de alta a cada trabajador con su número de empleado, centro de trabajo, turno y modalidad: *Presencial*, *En ruta* (choferes, reparto, ventas de campo) o *Home office*. A quien trabaja desde casa márquele su domicilio en el mapa; si no lo marca, su registro solo guarda la ubicación. Para choferes y home office, el centro de trabajo indica a qué base pertenecen y qué supervisor los ve. El sistema propone una contraseña temporal; entréguela en persona. En su primer ingreso, el trabajador elige su propia contraseña y acepta los documentos.
+3. **Turnos**: use las plantillas (Administrativo, matutino, vespertino, nocturno, partido, 12x12 diurno y nocturno, 24x24, 12x36). La duración va de la hora de entrada a la de salida; si incluye una comida que no cuenta como jornada, indique sus minutos (por ejemplo, de 9 a 6 con una hora de comida: 9 horas y 60 minutos). Si la persona no puede salir del lugar durante su descanso, ese tiempo sí cuenta como jornada (art. 64 LFT): deje 0. Para personal que se alterna en 24x24, cree dos turnos con fechas de inicio distintas (grupo A y grupo B). Cuando cambie un horario o reasigne a alguien, indique desde qué día aplica: los días anteriores se siguen calculando con lo que tenían.
+4. **Personal**: dé de alta a cada trabajador con su número de empleado, **CURP y puesto** (los piden las disposiciones de la STPS), centro de trabajo, turno y modalidad: *Presencial*, *En ruta* (reparto, servicio técnico, ventas o supervisión de campo) o *Home office*. A quien trabaja desde casa márquele su domicilio en el mapa; si no lo marca, su registro solo guarda la ubicación. Para personal en ruta y en home office, el centro de trabajo indica a qué base pertenecen y qué supervisor los ve. Al dar de baja a alguien, indique su último día de trabajo: después de esa fecha no aparecen faltas. El sistema propone una contraseña temporal; entréguela en persona. En su primer ingreso, el trabajador elige su propia contraseña y acepta los documentos.
 5. **Instalar en el celular**: el trabajador abre la dirección del sistema en Chrome o Safari y elige "Agregar a pantalla de inicio". Queda como una aplicación más.
 6. **Opcional: verificar que quien checa es el trabajador**. En *Configuración → Verificación de identidad al checar*, elija para qué modalidades se pide:
    - **Llave de acceso del celular**: cada trabajador registra su celular una vez (en *Mi cuenta* o en la pantalla de checar) y desde entonces confirma cada registro con su huella, rostro o PIN. Esa información nunca sale del celular; el sistema solo recibe una firma. Si alguien cambia o pierde su celular, en *Personal* use **Quitar llave** y que registre la del nuevo. Requiere que el celular tenga bloqueo de pantalla y un navegador actualizado (Chrome o Safari). La llave queda ligada a la dirección del sistema: si después cambia a un dominio propio, el personal deberá registrar su llave de nuevo.
@@ -82,9 +82,9 @@ Coloque delante un proxy con HTTPS (Caddy, Nginx, IIS) que reenvíe al puerto 30
 
 ## 5. Uso diario
 
-- **Trabajador**: abre la app, verifica que el anillo del reloj esté en verde (dentro de la zona) y toca "Registrar entrada" o "Registrar salida". Si olvidó registrar o no tuvo señal, usa "Avisar de un registro que faltó" en *Mi historial*.
+- **Trabajador**: abre la app, verifica que el anillo del reloj esté en verde (dentro de la zona) y toca "Registrar entrada" o "Registrar salida". Si sale a comer, registra su salida y su regreso como una salida y una entrada: el sistema las junta en la misma jornada. **Sin señal** puede registrar igual: el celular guarda el registro y lo envía solo en cuanto vuelve la conexión (no debe cerrar sesión mientras haya registros por enviar; deben enviarse en máximo 7 días). Si olvidó registrar, usa "Avisar de un registro que faltó" en *Mi historial*.
 - **Supervisor**: en el *Tablero* ve quién está trabajando, los retardos, las faltas y los registros fuera de zona de sus centros; aprueba o rechaza las correcciones de su gente.
-- **Recursos Humanos**: captura permisos, vacaciones e incapacidades; revisa correcciones; genera reportes.
+- **Recursos Humanos**: captura permisos, vacaciones, incapacidades, comisiones y fallas técnicas; revisa correcciones y los registros marcados "sin conexión"; genera reportes.
 
 ## 6. Cuando la autoridad solicite los registros
 
@@ -93,6 +93,8 @@ En *Reportes*:
 - **Ficha individual para la autoridad**: un trabajador y un periodo, lista para imprimir o guardar en PDF, con espacio para firmas.
 - **Registros originales con ubicación**: cada registro con folio, hora exacta, coordenadas, precisión del GPS y sello de integridad.
 - **Correcciones realizadas**: qué se cambió, valor original, quién lo pidió, quién lo autorizó y por qué.
+
+Cada reporte se descarga en Excel (CSV), en JSON o se imprime en PDF, con el nombre y el RFC o registro patronal de la empresa y la CURP y el puesto de cada trabajador.
 
 Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que ningún registro fue alterado. Desde la consola del servidor: `npm run verificar` (con Docker: `docker compose exec app npm run verificar`). Guarde el total de registros y el último sello de cada verificación: si una verificación posterior muestra menos registros, alguien borró los más recientes.
 

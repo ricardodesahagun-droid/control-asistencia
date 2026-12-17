@@ -1,6 +1,7 @@
 import { api, urlApi } from '../api.js';
 import {
-  html, montar, $, ico, dialogo, horas, fechaCorta, fechaLarga, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, descargar, NOMBRES_INC,
+  html, montar, $, ico, aviso, dialogo, horas, fechaCorta, fechaLarga, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, descargar, NOMBRES_INC,
+  nombreJustificacion,
 } from '../ui.js';
 import { dialogoCorreccion, TIPO_CORR } from './comun.js';
 
@@ -21,6 +22,12 @@ function periodo(p) {
   if (p === 'mes') return [iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), iso(hoy)];
   if (p === 'mes_anterior') return [iso(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), iso(new Date(hoy.getFullYear(), hoy.getMonth(), 0))];
   return null;
+}
+
+/** Tramos de una jornada con varias entradas y salidas (comida, turno partido) */
+export function detalleTramos(x, { conDescanso = true } = {}) {
+  if (!x.tramos || x.tramos.length < 2) return x.descanso_programado ? html`<small class="tenue">comida según horario${conDescanso ? `: ${x.descanso_min} min` : ''}</small>` : '';
+  return html`<small class="tenue">${x.tramos.map((t) => `${t.entrada?.hora ?? '¿?'} a ${t.salida?.hora ?? '¿?'}`).join(', ')}${conDescanso && x.descanso_min ? `; descanso ${horas(x.descanso_min)}` : ''}</small>`;
 }
 
 export async function mostrar(raiz, { estado }) {
@@ -44,12 +51,13 @@ export async function mostrar(raiz, { estado }) {
           ${empleados.map((e) => html`<option value="${e.id}" ${String(e.id) === f.empleado_id ? 'selected' : ''}>${e.nombre} (${e.numero})${e.activo ? '' : ', baja'}</option>`)}</select></label>
         <label>${etiqueta} <select name="centro_id"><option value="">Todos</option>${centros.map((c) => html`<option value="${c.id}">${c.nombre}</option>`)}</select></label>
         <label data-solo="jornadas">Incidencia <select name="incidencia"><option value="">Todas</option>
-          ${['retardo', 'falta', 'omision_entrada', 'omision_salida', 'horas_extra', 'jornada_excedida', 'fuera_geocerca', 'corregida', 'justificada']
+          ${['retardo', 'falta', 'omision_entrada', 'omision_salida', 'horas_extra', 'jornada_excedida', 'fuera_geocerca', 'sin_ubicacion', 'corregida', 'contingencia', 'justificada']
             .map((k) => html`<option value="${k}">${NOMBRES_INC[k] || 'Justificada'}</option>`)}</select></label>
         <label class="casilla"><input type="checkbox" name="incluir_bajas" value="1"> Incluir bajas</label>
         <div class="acciones-reporte">
           <button class="btn primario">Generar</button>
           <button type="button" class="btn secundario" data-csv>${ico('descarga')}Excel (CSV)</button>
+          <button type="button" class="btn secundario" data-json title="Formato JSON, para entregar a la autoridad o a otro sistema">${ico('descarga')}JSON</button>
           <button type="button" class="btn secundario" data-imprimir>${ico('imprimir')}Imprimir o PDF</button>
         </div>
       </form>
@@ -99,7 +107,7 @@ export async function mostrar(raiz, { estado }) {
           <td>${x.horario || html`<span class="tenue">—</span>`}</td>
           <td>${celdaHora(x.entrada)}${x.entrada?.centro ? html`<small>${x.entrada.centro}</small>` : ''}</td>
           <td>${celdaHora(x.salida)}${x.salida?.fecha && x.salida.fecha !== x.fecha ? html`<small>${fechaCorta(x.salida.fecha)}</small>` : ''}</td>
-          <td class="num">${horas(x.minutos)}</td>
+          <td class="num">${horas(x.minutos)}${x.extra_min ? html`<small>extra ${horas(x.extra_min)}</small>` : ''}${detalleTramos(x)}</td>
           <td>${etiquetaEstado(x.estado)}</td>
           <td><div class="chips">${x.incidencias.map(etiquetaInc)}</div></td>
           <td class="no-imprimir"><button class="btn-texto" data-corregir="${i}">Corregir</button></td>
@@ -108,10 +116,15 @@ export async function mostrar(raiz, { estado }) {
   }
 
   async function corregir(fila) {
+    // Cada entrada y salida de la jornada (puede haber varias: salida a comer y regreso)
+    const checadas = (fila.tramos?.length ? fila.tramos : [{ entrada: fila.entrada, salida: fila.salida }])
+      .flatMap((t) => [t.entrada && { ...t.entrada, cual: 'entrada' }, t.salida && { ...t.salida, cual: 'salida' }]).filter(Boolean);
     const ops = [
-      fila.entrada ? { v: 'entrada', t: `Corregir la entrada (${fila.entrada.hora})` } : { v: 'agregar-entrada', t: 'Agregar la entrada que faltó' },
-      fila.salida ? { v: 'salida', t: `Corregir la salida (${fila.salida.hora})` } : { v: 'agregar-salida', t: 'Agregar la salida que faltó' },
-    ];
+      ...checadas.map((c) => ({ v: `c${c.id}`, t: `Corregir la ${c.cual} de las ${c.hora}`, c })),
+      !fila.entrada && { v: 'agregar-entrada', t: 'Agregar la entrada que faltó' },
+      { v: 'agregar-salida', t: fila.salida ? 'Agregar una salida que faltó (por ejemplo, la de comida)' : 'Agregar la salida que faltó' },
+      fila.entrada && { v: 'agregar-entrada', t: 'Agregar una entrada que faltó (por ejemplo, el regreso de comida)' },
+    ].filter(Boolean);
     const r = await dialogo({
       titulo: `${fila.empleado_nombre}, ${fechaCorta(fila.fecha)}`,
       cuerpo: html`<fieldset class="opciones">${ops.map((o, i) => html`
@@ -125,8 +138,8 @@ export async function mostrar(raiz, { estado }) {
       const cual = op.slice(8);
       ok = await dialogoCorreccion({ empleadoId: fila.empleado_id, fecha: cual === 'salida' && fila.entrada ? fila.entrada.fecha : fila.fecha, tipoChecada: cual, staff: true });
     } else {
-      const c = fila[op];
-      ok = await dialogoCorreccion({ empleadoId: fila.empleado_id, checada: { id: c.id, tipo: op, fecha: c.fecha, hora: c.hora }, staff: true });
+      const { c } = ops.find((o) => o.v === op);
+      ok = await dialogoCorreccion({ empleadoId: fila.empleado_id, checada: { id: c.id, tipo: c.cual, fecha: c.fecha, hora: c.hora }, staff: true });
     }
     if (ok) generar();
   }
@@ -136,39 +149,46 @@ export async function mostrar(raiz, { estado }) {
     const filas = d.filas.filter((x) => x.empleado_id === emp.id);
     const total = filas.reduce((s, x) => s + (x.minutos || 0), 0);
     const extra = filas.reduce((s, x) => s + (x.extra_min || 0), 0);
+    const ordinarias = filas.reduce((s, x) => s + (x.ordinarias_min || 0), 0);
+    const p = d.patron || {};
     const cuenta = (i) => filas.filter((x) => x.incidencias.includes(i)).length;
     montar(res, html`
       <article class="ficha hoja">
         <header class="ficha-cab">
-          <div>${estado.empresa.logo ? html`<img src="${estado.empresa.logo}" alt="">` : ''}<div><b>${estado.empresa.nombre}</b>
+          <div>${estado.empresa.logo ? html`<img src="${estado.empresa.logo}" alt="">` : ''}<div><b>${p.nombre || estado.empresa.nombre}</b>
+            ${p.rfc ? html`<span>RFC ${p.rfc}</span>` : ''}${p.registro_patronal ? html`<span>Registro patronal ${p.registro_patronal}</span>` : ''}
             <span>Registro electrónico de jornada, artículo 132 fracción XXXIV de la Ley Federal del Trabajo</span></div></div>
           <div class="ficha-meta"><span>Generado el ${new Date().toLocaleString('es-MX')}</span><span>Zona horaria ${estado.empresa.zona_horaria}</span></div>
         </header>
         <dl class="ficha-datos">
           <div><dt>Trabajador</dt><dd>${emp.nombre}</dd></div>
           <div><dt>Número</dt><dd>${emp.numero}</dd></div>
+          ${'curp' in emp ? html`<div><dt>CURP</dt><dd>${emp.curp || '—'}</dd></div>` : ''}
           <div><dt>Puesto</dt><dd>${emp.puesto || '—'}</dd></div>
           <div><dt>${etiqueta}</dt><dd>${emp.centro_nombre || '—'}</dd></div>
           <div><dt>Turno</dt><dd>${emp.turno_nombre || '—'}</dd></div>
           <div><dt>Periodo</dt><dd>${fechaLarga(f.desde)} al ${fechaLarga(f.hasta)}</dd></div>
         </dl>
         <div class="ficha-totales">
-          <div><b class="num">${horas(total)}</b><span>tiempo registrado</span></div>
-          <div><b class="num">${filas.filter((x) => x.entrada || x.salida).length}</b><span>jornadas</span></div>
-          <div><b class="num">${horas(extra)}</b><span>tiempo extra</span></div>
+          <div><b class="num">${horas(total)}</b><span>tiempo trabajado</span></div>
+          <div><b class="num">${horas(ordinarias)}</b><span>horas ordinarias</span></div>
+          <div><b class="num">${horas(extra)}</b><span>horas extra</span></div>
+          <div><b class="num">${new Set(filas.filter((x) => x.tramos?.length).map((x) => x.fecha)).size}</b><span>días trabajados</span></div>
           <div><b class="num">${cuenta('retardo')}</b><span>retardos</span></div>
           <div><b class="num">${cuenta('falta')}</b><span>faltas</span></div>
         </div>
-        ${filas.length ? html`<table class="tabla compacta ficha-tabla">
-          <thead><tr><th>Fecha</th><th>Horario asignado</th><th>Entrada registrada</th><th>Salida registrada</th><th>Tiempo registrado</th><th>Incidencias</th></tr></thead>
+        ${filas.length ? html`<div class="tabla-cont"><table class="tabla compacta ficha-tabla">
+          <thead><tr><th>Fecha</th><th>Horario asignado</th><th>Inicio registrado</th><th>Fin registrado</th><th>Descanso</th><th>Ordinarias</th><th>Extra</th><th>Incidencias</th></tr></thead>
           <tbody>${filas.map((x) => html`<tr>
             <td>${fechaLarga(x.fecha)}</td><td>${x.horario || 'Sin programación'}</td>
             <td>${celdaHora(x.entrada)}</td>
             <td>${celdaHora(x.salida)}${x.salida?.fecha && x.salida.fecha !== x.fecha ? html`<small>${fechaCorta(x.salida.fecha)}</small>` : ''}</td>
-            <td class="num">${horas(x.minutos)}</td>
-            <td>${x.incidencias.length ? x.incidencias.map((i) => (i.startsWith('justificada:') ? `Justificada (${i.split(':')[1]})` : NOMBRES_INC[i])).join(', ') : 'Ninguna'}</td>
-          </tr>`)}</tbody></table>` : vacio('Sin registros en el periodo.')}
-        <p class="ficha-nota">Las horas tachadas son el valor original de un registro corregido. El detalle de cada corrección (quién la pidió, quién la autorizó y el motivo) está en el reporte de correcciones realizadas. Los registros originales no pueden borrarse ni modificarse.</p>
+            <td class="num">${x.descanso_min ? horas(x.descanso_min) : '—'}${detalleTramos(x, { conDescanso: false })}</td>
+            <td class="num">${horas(x.ordinarias_min)}</td>
+            <td class="num">${x.extra_min ? horas(x.extra_min) : '—'}</td>
+            <td>${x.incidencias.length ? x.incidencias.map((i) => (i.startsWith('justificada:') ? `Justificada (${nombreJustificacion(i.split(':')[1])})` : NOMBRES_INC[i])).join(', ') : 'Ninguna'}</td>
+          </tr>`)}</tbody></table></div>` : vacio('Sin registros en el periodo.')}
+        <p class="ficha-nota">Horas ordinarias y extra según el horario asignado; el descanso (comida) no cuenta como jornada. Las horas tachadas son el valor original de un registro corregido. El detalle de cada corrección (quién la pidió, quién la autorizó y el motivo) está en el reporte de correcciones realizadas. Los registros originales no pueden borrarse ni modificarse.</p>
         <footer class="firmas"><div><span></span>Firma del trabajador</div><div><span></span>Firma de Recursos Humanos</div></footer>
       </article>`);
   }
@@ -176,10 +196,10 @@ export async function mostrar(raiz, { estado }) {
   function pintarResumen(d) {
     montar(res, html`${encabezadoImpresion(TIPOS.resumen)}
       ${d.resumen.length ? html`<div class="tabla-cont"><table class="tabla compacta">
-        <thead><tr><th>Trabajador</th><th>${etiqueta}</th><th>Días prog.</th><th>Días trab.</th><th>Tiempo</th><th>Extra</th><th>Retardos</th><th>Faltas</th><th>Justif.</th><th>Omisiones</th><th>Fuera de zona</th><th>Excedidas</th></tr></thead>
+        <thead><tr><th>Trabajador</th><th>${etiqueta}</th><th>Días prog.</th><th>Días trab.</th><th>Trabajado</th><th>Ordinarias</th><th>Extra</th><th>Retardos</th><th>Faltas</th><th>Justif.</th><th>Omisiones</th><th>Fuera de zona</th><th>Excedidas</th></tr></thead>
         <tbody>${d.resumen.map((x) => html`<tr>
           <td><b>${x.nombre}</b><small>${x.numero}${x.puesto ? `, ${x.puesto}` : ''}</small></td><td>${x.centro || '—'}</td>
-          <td class="num">${x.dias_programados}</td><td class="num">${x.dias_trabajados}</td><td class="num">${horas(x.minutos)}</td>
+          <td class="num">${x.dias_programados}</td><td class="num">${x.dias_trabajados}</td><td class="num">${horas(x.minutos)}</td><td class="num">${horas(x.minutos_ordinarios)}</td>
           <td class="num ${x.minutos_extra ? 'resalta' : ''}">${horas(x.minutos_extra)}</td>
           <td class="num ${x.retardos ? 'ambar-txt' : ''}">${x.retardos}</td><td class="num ${x.faltas ? 'rojo-txt' : ''}">${x.faltas}</td>
           <td class="num">${x.justificadas}</td><td class="num ${x.omisiones ? 'rojo-txt' : ''}">${x.omisiones}</td>
@@ -197,7 +217,9 @@ export async function mostrar(raiz, { estado }) {
           <td>${c.centro || '—'}${c.dentro_geocerca === 0 ? html`<small class="ambar-txt">fuera, a ${Math.round(c.distancia_m)} m</small>` : ''}</td>
           <td>${c.lat != null ? html`<a class="enlace" href="https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lng}#map=18/${c.lat}/${c.lng}" target="_blank" rel="noopener noreferrer">${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</a>` : c.lugar === 'domicilio' ? html`<span class="tenue">Domicilio (reservado)</span>` : '—'}</td>
           <td class="num">${c.precision_m != null ? `±${Math.round(c.precision_m)} m` : '—'}</td>
-          <td>${c.origen === 'correccion' ? html`<span class="chip violeta">manual</span><small>${c.registrado_por_nombre}</small>` : 'celular'}${c.correccion ? html`<small>${c.correccion.replace('aprobada:', 'corrección ')}</small>` : ''}</td>
+          <td>${c.origen === 'correccion' ? html`<span class="chip violeta">manual</span><small>${c.registrado_por_nombre}</small>` : 'celular'}
+            ${c.contingencia ? html`<span class="chip gris" title="Guardado en el celular sin conexión">sin conexión</span><small>celular: ${c.dispositivo_local?.slice(11) || '—'}; llegó ${c.recibido_local || '—'}</small>` : ''}
+            ${c.lat == null && c.origen !== 'correccion' && c.lugar !== 'domicilio' ? html`<small class="tenue">sin ubicación</small>` : ''}${c.correccion ? html`<small>${c.correccion.replace('aprobada:', 'corrección ')}</small>` : ''}</td>
           <td>${c.verificacion?.includes('llave') ? html`<span class="chip verde" title="Confirmado con la huella, el rostro o el PIN del celular">${ico('llave')} llave</span>` : ''}
             ${c.verificacion?.includes('selfie') ? (c.tiene_selfie && veFotos ? html`<button type="button" class="btn-texto" data-selfie="${c.id}">${ico('camara')} foto</button>`
               : html`<small class="tenue">${c.tiene_selfie ? 'con foto' : 'foto borrada'}</small>`) : ''}
@@ -237,6 +259,12 @@ export async function mostrar(raiz, { estado }) {
   $('[data-csv]', raiz).addEventListener('click', () => {
     leer();
     descargar(urlApi(rutaApi(), { ...consulta(), formato: 'csv' }));
+  });
+  $('[data-json]', raiz).addEventListener('click', () => {
+    leer();
+    const ruta = ['jornadas', 'ficha'].includes(f.tipo) ? '/reportes/jornadas' : f.tipo === 'checadas' ? '/reportes/checadas' : null;
+    if (!ruta) return aviso('El formato JSON está disponible para las jornadas, la ficha individual y los registros originales.', 'info');
+    descargar(urlApi(ruta, { ...consulta(), formato: 'json' }));
   });
   $('[data-imprimir]', raiz).addEventListener('click', () => window.print());
 

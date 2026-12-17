@@ -15,9 +15,11 @@ export async function mostrar(raiz, { recargarSesion, enrutar }) {
           <legend>Empresa</legend>
           <label>Nombre o razón social <input name="nombre" required maxlength="150" value="${e.nombre}"></label>
           <div class="fila-campos">
-            <label>RFC <input name="rfc" maxlength="13" value="${e.rfc || ''}"></label>
-            <label>Giro <input name="industria" maxlength="40" value="${e.industria}"></label>
+            <label>RFC <input name="rfc" maxlength="13" value="${e.rfc || ''}" autocapitalize="characters"></label>
+            <label>Registro patronal (IMSS) <input name="registro_patronal" maxlength="20" value="${e.registro_patronal || ''}" autocapitalize="characters"></label>
           </div>
+          <p class="nota">Las disposiciones de la STPS piden que cada registro identifique al patrón con su nombre o razón social y su RFC o registro patronal: capture al menos uno. Aparecen en los reportes.</p>
+          <label>Giro <input name="industria" maxlength="40" value="${e.industria}"></label>
           <label>Domicilio <input name="domicilio" maxlength="300" value="${e.domicilio || ''}"><small>Aparece en el aviso de privacidad.</small></label>
           <div class="fila-campos">
             <label>Cómo llaman a sus lugares de trabajo <input name="etiqueta_centro" required maxlength="40" value="${e.etiqueta_centro}">
@@ -45,6 +47,18 @@ export async function mostrar(raiz, { recargarSesion, enrutar }) {
             Impedir el registro fuera de la zona del centro de trabajo</label>
           <p class="nota">Desactivado: el registro se guarda y queda marcado como fuera de zona (útil en rondines o coberturas). Activado: el trabajador debe estar dentro de la zona.</p>
           <label>Precisión mínima del GPS (metros) <input type="number" name="precision_max_m" min="10" max="5000" required value="${e.precision_max_m}"></label>
+          <p class="nota">Si la zona no es obligatoria, también se puede registrar cuando el GPS no responde (por ejemplo, desde una computadora de escritorio); el registro queda marcado como "sin ubicación".</p>
+        </fieldset>
+
+        <fieldset class="tarjeta">
+          <legend>Registro sin conexión</legend>
+          <label class="casilla"><input type="checkbox" name="permitir_contingencia" ${e.permitir_contingencia ? 'checked' : ''}>
+            Si el celular no tiene señal, guardar el registro en el celular y enviarlo al recuperar la conexión</label>
+          <p class="nota">Es el registro alternativo que piden las disposiciones de la STPS para fallas de conexión. El registro conserva la hora en que se hizo
+            (la del celular, ajustada con su diferencia contra el servidor), la hora sin ajustar del celular y la hora en que llegó, y aparece marcado como
+            "sin conexión" en los reportes para que RR. HH. lo revise. Sin conexión no se puede confirmar con la llave del celular ni impedir el registro fuera de la zona permitida: si el registro
+            se hizo fuera de la zona o sin ubicación, también queda marcado así. Si necesita que cada registro se confirme con la llave, desactive esta opción. Debe enviarse en máximo 7 días;
+            si no, se documenta con una corrección.</p>
         </fieldset>
 
         <fieldset class="tarjeta">
@@ -87,6 +101,7 @@ export async function mostrar(raiz, { recargarSesion, enrutar }) {
     if (!form.reportValidity()) return;
     const d = Object.fromEntries(new FormData(form));
     d.exigir_geocerca = form.exigir_geocerca.checked;
+    d.permitir_contingencia = form.permitir_contingencia.checked;
     d.llave_modalidades = [...form.querySelectorAll('[name=llave_modalidades]:checked')].map((x) => x.value);
     d.selfie_modalidades = [...form.querySelectorAll('[name=selfie_modalidades]:checked')].map((x) => x.value);
     if (logo !== undefined) d.logo = logo;

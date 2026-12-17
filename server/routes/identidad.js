@@ -91,8 +91,9 @@ r.post('/checar/reto', requiere(), (req, res) => {
  * Verifica la identidad exigida para la modalidad del trabajador antes de guardar su registro.
  * Devuelve lo que se guarda junto con la checada.
  */
-export function verificarIdentidad(req, e, modalidad) {
-  const exige = exigencias(e, modalidad);
+export function verificarIdentidad(req, e, modalidad, { sinLlave = false } = {}) {
+  // Un registro hecho sin conexión no puede confirmarse con la llave (el reto lo da el servidor): queda marcado como tal.
+  const exige = { ...exigencias(e, modalidad), ...(sinLlave ? { llave: false } : {}) };
   const b = req.body || {};
   const out = { verificacion: null, selfie: null, selfieSha: null, llave: null };
   if (exige.llave) {

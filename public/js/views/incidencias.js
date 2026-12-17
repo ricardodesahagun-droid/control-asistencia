@@ -1,10 +1,5 @@
 import { api } from '../api.js';
-import { html, montar, $, ico, aviso, dialogo, vacio, fechaLarga, hoyISO } from '../ui.js';
-
-const TIPOS = {
-  permiso: 'Permiso', vacaciones: 'Vacaciones', incapacidad: 'Incapacidad', falta_justificada: 'Falta justificada',
-  descanso: 'Descanso o cambio de rol', otro: 'Otro',
-};
+import { html, montar, $, ico, aviso, dialogo, vacio, fechaLarga, hoyISO, TIPOS_JUSTIFICACION as TIPOS } from '../ui.js';
 
 export async function mostrar(raiz, { estado }) {
   const puedeCancelar = ['admin', 'rrhh'].includes(estado.usuario.rol);
@@ -23,7 +18,8 @@ export async function mostrar(raiz, { estado }) {
           </form>
           <button class="btn primario" data-nueva>${ico('mas')}Registrar permiso o incidencia</button>
         </div>
-        <p class="nota">Los días cubiertos aquí no cuentan como falta en los reportes; aparecen como justificados.</p>
+        <p class="nota">Los días cubiertos aquí no cuentan como falta en los reportes; aparecen como justificados.
+          Use "Comisión de trabajo" cuando la persona trabajó fuera (visita a cliente, capacitación) y "Falla técnica" cuando el sistema, el celular o la luz impidieron registrar.</p>
         ${lista.length ? html`<div class="tabla-cont"><table class="tabla">
           <thead><tr><th>Trabajador</th><th>Tipo</th><th>Periodo</th><th>Motivo</th><th>Registró</th><th></th></tr></thead>
           <tbody>${lista.map((i) => html`<tr class="${i.cancelada ? 'inactivo' : ''}">

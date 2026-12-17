@@ -2,6 +2,9 @@ import { api } from '../api.js';
 import { html, montar, $, horas, fechaCorta, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, ico } from '../ui.js';
 import { dialogoCorreccion, ESTATUS_CORR, TIPO_CORR } from './comun.js';
 
+// Cada entrada y salida de la jornada (puede haber varias: salida a comer y regreso, turno partido)
+const checadasDe = (f) => (f.tramos?.length ? f.tramos : [{ entrada: f.entrada, salida: f.salida }]);
+
 export async function mostrar(raiz) {
   let desde = hoyISO(-30);
   let hasta = hoyISO();
@@ -19,18 +22,20 @@ export async function mostrar(raiz) {
         </form>
         <div class="resumen-mini">
           <div><b class="num">${horas(total)}</b><small>registradas</small></div>
-          <div><b class="num">${d.filas.filter((f) => f.entrada).length}</b><small>jornadas</small></div>
+          <div><b class="num">${new Set(d.filas.filter((f) => f.tramos?.length).map((f) => f.fecha)).size}</b><small>días trabajados</small></div>
           <div><b class="num">${retardos}</b><small>retardos</small></div>
         </div>
         <div class="acciones-linea"><button class="btn secundario" data-agregar>${ico('mas')}Avisar de un registro que faltó</button></div>
         ${d.filas.length ? html`<ul class="tarjetas-dia">${d.filas.map((f, i) => html`
           <li class="dia">
             <div class="dia-cab"><b>${fechaCorta(f.fecha)}</b>${f.horario ? html`<small>${f.horario}</small>` : ''}${etiquetaEstado(f.estado)}</div>
-            <div class="dia-horas">
-              <div><small>Entrada</small>${celdaHora(f.entrada)}${f.entrada ? html`<button class="enlace" data-corregir="${i}" data-cual="entrada">Corregir</button>` : ''}</div>
-              <div><small>Salida</small>${celdaHora(f.salida)}${f.salida ? html`<button class="enlace" data-corregir="${i}" data-cual="salida">Corregir</button>` : ''}</div>
-              <div><small>Tiempo</small><b class="num">${horas(f.minutos)}</b></div>
-            </div>
+            ${checadasDe(f).map((t, k, todos) => html`<div class="dia-horas">
+              <div><small>${k ? 'Regreso' : 'Entrada'}</small>${celdaHora(t.entrada)}${t.entrada ? html`<button class="enlace" data-corregir="${i}" data-tramo="${k}" data-cual="entrada">Corregir</button>` : ''}</div>
+              <div><small>${k < todos.length - 1 ? 'Salida a descanso' : 'Salida'}</small>${celdaHora(t.salida)}${t.salida ? html`<button class="enlace" data-corregir="${i}" data-tramo="${k}" data-cual="salida">Corregir</button>` : ''}</div>
+              ${k === todos.length - 1 ? html`<div><small>Trabajado</small><b class="num">${horas(f.minutos)}</b>
+                ${f.descanso_min ? html`<small class="tenue">${f.descanso_programado ? 'comida según horario' : 'descanso'}: ${horas(f.descanso_min)}</small>` : ''}
+                ${f.extra_min ? html`<small class="tenue">extra: ${horas(f.extra_min)}</small>` : ''}</div>` : html`<div></div>`}
+            </div>`)}
             ${f.incidencias.length ? html`<div class="chips">${f.incidencias.map(etiquetaInc)}</div>` : ''}
           </li>`)}</ul>` : vacio('No hay jornadas en este periodo.')}
         ${d.correcciones.length ? html`
@@ -51,7 +56,7 @@ export async function mostrar(raiz) {
     $('[data-agregar]', raiz).addEventListener('click', async () => { if (await dialogoCorreccion({ fecha: hoyISO() })) cargar(); });
     raiz.querySelectorAll('[data-corregir]').forEach((b) => b.addEventListener('click', async () => {
       const f = d.filas[Number(b.dataset.corregir)];
-      const c = f[b.dataset.cual];
+      const c = checadasDe(f)[Number(b.dataset.tramo)][b.dataset.cual];
       if (await dialogoCorreccion({ checada: { id: c.id, tipo: b.dataset.cual, fecha: c.fecha, hora: c.hora } })) cargar();
     }));
   }

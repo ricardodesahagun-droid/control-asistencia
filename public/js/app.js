@@ -1,5 +1,6 @@
 import { api, fijarCsrf, alSesionExpirada } from './api.js';
-import { html, montar, $, ico, aviso, ROLES, acciones, plural } from './ui.js';
+import { html, montar, $, ico, aviso, confirmar, ROLES, acciones, plural } from './ui.js';
+import { guardarCopiaSesion, leerCopiaSesion, borrarCopiaSesion, enviarPendientes, pendientesDe } from './pendientes.js';
 import * as login from './views/login.js';
 import * as setup from './views/setup.js';
 import * as checar from './views/checar.js';
@@ -16,7 +17,7 @@ import * as reportes from './views/reportes.js';
 import * as bitacora from './views/bitacora.js';
 import * as configuracion from './views/configuracion.js';
 
-export const estado = { usuario: null, empresa: null, documentosPendientes: [], demo: null };
+export const estado = { usuario: null, empresa: null, documentosPendientes: [], demo: null, sinConexion: false };
 
 const STAFF = ['admin', 'rrhh', 'supervisor'];
 const RUTAS = {
@@ -56,8 +57,32 @@ export async function cargarSesion() {
   estado.documentosPendientes = yo.documentosPendientes;
   estado.demo = yo.demo;
   fijarCsrf(yo.csrf);
+  estado.sinConexion = false;
   aplicarMarca();
+  guardarCopiaSesion(estado);
+  // Registros que se guardaron en este celular sin conexión: se envían en cuanto hay sesión
+  if (pendientesDe(estado.usuario.id).length) enviarPendientes(estado.usuario.id).catch(() => {});
 }
+
+/**
+ * Sin conexión: si este celular ya tenía una sesión, abre directamente la pantalla de checar con la última copia
+ * guardada, para que el registro se guarde en el celular y se envíe después (registro alternativo).
+ */
+function arrancarSinConexion() {
+  const copia = leerCopiaSesion();
+  if (!copia?.checar || copia.usuario.debe_cambiar_pw || copia.documentosPendientes?.length) return false;
+  Object.assign(estado, { usuario: copia.usuario, empresa: copia.empresa, documentosPendientes: [], sinConexion: true });
+  aplicarMarca();
+  history.replaceState(null, '', '#/checar');
+  enrutar();
+  return true;
+}
+
+// Al volver la conexión después de abrir la app sin ella, se recupera la sesión normal.
+window.addEventListener('online', async () => {
+  if (!estado.sinConexion) return;
+  try { await cargarSesion(); marco?.remove(); marco = null; enrutar(); } catch (e) { if (e.status === 401) mostrarLogin(); }
+});
 
 function aplicarMarca() {
   const e = estado.empresa;
@@ -74,11 +99,13 @@ async function arrancar() {
     estado.demo = s.demo;
     aplicarMarca();
   } catch (e) {
+    if (e.status === 0 && arrancarSinConexion()) return;
     return montar($('#app'), html`<div class="pantalla-centro"><p>${e.message}</p></div>`);
   }
   try {
     await cargarSesion();
-  } catch {
+  } catch (e) {
+    if (e.status === 0 && arrancarSinConexion()) return;
     return mostrarLogin();
   }
   enrutar();
@@ -96,6 +123,12 @@ alSesionExpirada(() => {
 });
 
 export async function salir() {
+  const pend = estado.usuario ? pendientesDe(estado.usuario.id).length : 0;
+  if (pend && !(await confirmar('Registros sin enviar',
+    `Hay ${pend === 1 ? '1 registro guardado' : `${pend} registros guardados`} sin conexión en este celular. Se enviarán cuando vuelva a ingresar con su cuenta en este mismo celular. ¿Cerrar sesión de todos modos?`,
+    'Cerrar sesión', 'peligro'))) return;
+  borrarCopiaSesion();
+  estado.sinConexion = false;
   try { await api('/auth/logout', { metodo: 'POST' }); } catch { /* */ }
   history.replaceState(null, '', '#/');
   mostrarLogin();
@@ -153,7 +186,8 @@ export async function enrutar() {
   if (!estado.usuario) return mostrarLogin();
   let ruta = (location.hash.replace(/^#\/?/, '').split('?')[0]) || inicio();
   // Flujo obligatorio: contraseña nueva y aceptación de documentos
-  if (estado.usuario.debe_cambiar_pw) ruta = 'cuenta';
+  if (estado.sinConexion) ruta = 'checar';
+  else if (estado.usuario.debe_cambiar_pw) ruta = 'cuenta';
   else if (estado.documentosPendientes.length && ruta !== 'documentos') ruta = 'documentos';
   if (!permitida(ruta)) ruta = inicio();
 

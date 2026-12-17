@@ -76,11 +76,11 @@ test('candados: contraseñas, cuentas de la demostración y textos de la empresa
   const idC001 = bd().prepare("SELECT id FROM empleados WHERE numero = 'C001'").get().id;
   assert.equal((await admin.pedir(`/empleados/${idC001}/estatus`, { metodo: 'POST', datos: { activo: false, motivo: 'x' } })).status, 403);
   assert.equal((await admin.pedir(`/empleados/${idC001}/restablecer-password`, { metodo: 'POST', datos: { password: 'Temporal2026' } })).status, 403);
-  assert.equal((await admin.pedir(`/empleados/${idC001}`, { metodo: 'PUT', datos: { numero: 'C001', nombre: 'Otro nombre', rol: 'empleado', modalidad: 'ruta' } })).status, 403);
+  assert.equal((await admin.pedir(`/empleados/${idC001}`, { metodo: 'PUT', datos: { numero: 'C001', nombre: 'Otro nombre', puesto: 'Chofer', rol: 'empleado', modalidad: 'ruta' } })).status, 403);
 
   // Una persona nueva sí se puede dar de alta, editar y dar de baja; y entra a fijar su propia contraseña
   const centro = bd().prepare('SELECT id FROM centros LIMIT 1').get().id;
-  const alta = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'N900', nombre: 'Visitante Prueba', rol: 'empleado', modalidad: 'presencial', centro_id: centro, password: 'Temporal2026' } });
+  const alta = await admin.pedir('/empleados', { metodo: 'POST', datos: { numero: 'N900', nombre: 'Visitante Prueba', rol: 'empleado', puesto: 'Auxiliar', modalidad: 'presencial', centro_id: centro, password: 'Temporal2026' } });
   assert.equal(alta.status, 201, JSON.stringify(alta.cuerpo));
   const nuevo = cliente();
   await nuevo.entrar('N900', 'Temporal2026');

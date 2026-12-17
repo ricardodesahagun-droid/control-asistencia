@@ -120,7 +120,8 @@ r.post('/correcciones/:id/resolver', requiere(...STAFF), (req, res) => {
 });
 
 // ======================= INCIDENCIAS JUSTIFICADAS =======================
-const TIPOS_INC = ['permiso', 'vacaciones', 'incapacidad', 'falta_justificada', 'descanso', 'otro'];
+// Comisión y falla técnica las mencionan las disposiciones de la STPS como incidencias que deben registrarse.
+export const TIPOS_INC = ['permiso', 'vacaciones', 'incapacidad', 'falta_justificada', 'descanso', 'comision', 'falla_tecnica', 'otro'];
 
 r.get('/incidencias', requiere(...STAFF), (req, res) => {
   const f = filtroVisibles(req.usuario);
