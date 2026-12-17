@@ -193,6 +193,10 @@ p { margin: 0 0 1em; max-width: var(--medida); }
 .pasos li::before { content: counter(paso); font: 800 3rem/1 var(--titular); font-stretch: 125%; color: var(--marca); display: block; margin-bottom: .75rem; }
 .pasos h3 { margin-bottom: .5rem; }
 .pasos p { font-size: 1rem; }
+.con-ia { margin-top: 3rem; max-width: 46rem; }
+.con-ia h3 { font-size: 1.35rem; margin-bottom: .5rem; }
+.con-ia pre { margin: 1rem 0; padding: 1.1rem 1.25rem; background: var(--blanco); border: 1px solid var(--linea); border-radius: .5rem; font: 400 .95rem/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.con-ia .nota { font-size: .95rem; color: var(--tinta-2); margin-top: 1rem; }
 .ayuda { margin-top: 4rem; display: grid; grid-template-columns: 1fr auto; gap: 1.5rem 3rem; align-items: center; background: var(--blanco); border: 1px solid var(--linea); border-left: 6px solid var(--verde); border-radius: .5rem; padding: 2rem; }
 .ayuda h3 { font-size: 1.5rem; margin-bottom: .6rem; }
 .ayuda p { margin: 0; }
@@ -517,6 +521,16 @@ p { margin: 0 0 1em; max-width: var(--medida); }
     </ol>
     <div class="botones">
       <a class="boton boton-hueco" href="https://github.com/ricardodesahagun-droid/control-asistencia/blob/main/docs/INSTALACION.md">Ver la guía paso a paso</a>
+      <a class="boton boton-hueco" href="https://github.com/ricardodesahagun-droid/control-asistencia">Ver el código en GitHub</a>
+    </div>
+
+    <div class="con-ia">
+      <h3>¿Usas una IA? Pídele que te acompañe.</h3>
+      <p>ChatGPT, Claude, Gemini o la que uses, incluso en su versión gratuita, puede leer la guía y llevarte paso a paso. Copia este mensaje y pégalo en tu chat:</p>
+      <pre id="mensaje-ia">Quiero instalar Jornada Libre, un sistema gratuito de registro de jornada laboral: https://github.com/ricardodesahagun-droid/control-asistencia
+Lee la guía de instalación en https://raw.githubusercontent.com/ricardodesahagun-droid/control-asistencia/main/docs/INSTALACION.md y guíame paso a paso, una instrucción a la vez. Antes de empezar, pregúntame qué servidor o proveedor tengo.</pre>
+      <button class="boton boton-hueco" type="button" id="copiar-ia">Copiar el mensaje</button>
+      <p class="nota">Si tu IA puede trabajar directamente en tu servidor, también puede hacer la instalación por ti. Revisa lo que te propone antes de aceptarlo y no le compartas contraseñas en el chat.</p>
     </div>
 
     <div class="ayuda">
@@ -610,6 +624,17 @@ p { margin: 0 0 1em; max-width: var(--medida); }
 <script>
   const t = document.querySelector('.tarjeta');
   requestAnimationFrame(() => t.classList.add('lista'));
+
+  const copiar = document.getElementById('copiar-ia');
+  copiar.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('mensaje-ia').textContent);
+      copiar.textContent = 'Copiado ✓';
+    } catch {
+      copiar.textContent = 'Selecciónalo y cópialo a mano';
+    }
+    setTimeout(() => { copiar.textContent = 'Copiar el mensaje'; }, 2500);
+  });
 </script>
 </body>
 </html>
