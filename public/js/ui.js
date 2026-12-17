@@ -206,6 +206,7 @@ const ICONOS = {
   usuario: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   documento: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+  ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8M12 17v.01"/>',
   gps: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>',
 };
 export const icono = (n, clase = '') =>

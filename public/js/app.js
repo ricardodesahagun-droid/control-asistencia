@@ -16,6 +16,7 @@ import * as incidencias from './views/incidencias.js';
 import * as reportes from './views/reportes.js';
 import * as bitacora from './views/bitacora.js';
 import * as configuracion from './views/configuracion.js';
+import { botonGuia, panelGuia, iniciarGuia, mostrarGuia } from './guia.js';
 
 export const estado = { usuario: null, empresa: null, documentosPendientes: [], demo: null, sinConexion: false };
 
@@ -166,11 +167,13 @@ function construirMarco() {
           ${esStaff() ? html`<button class="btn-icono solo-movil" data-accion="abrir-menu" aria-label="Menú">${ico('menu')}</button>` : html`
             <div class="barra-marca">${e.logo ? html`<img src="${e.logo}" alt="">` : html`<span class="sello">${(e.nombre || '?').slice(0, 1)}</span>`}<b>${e.nombre}</b></div>`}
           <h1 id="titulo-vista"></h1>
+          ${botonGuia()}
           ${!esStaff() ? html`<button class="btn-icono" data-accion="salir" aria-label="Cerrar sesión" title="Cerrar sesión">${ico('salir')}</button>` : ''}
         </header>
         <main id="vista" tabindex="-1"></main>
       </div>
       ${!esStaff() ? html`<nav class="pestanas">${MENU_EMPLEADO.map(enlace)}</nav>` : ''}
+      ${panelGuia()}
     </div>`);
   marco = $('.marco');
   acciones(marco, {
@@ -178,6 +181,8 @@ function construirMarco() {
     'abrir-menu': () => marco.classList.add('menu-abierto'),
     'cerrar-menu': () => marco.classList.remove('menu-abierto'),
   });
+  const centro = (estado.empresa?.etiqueta_centro || 'Centro de trabajo').toLowerCase();
+  iniciarGuia(marco, { usuarioId: u.id, rol: u.rol, permitida, titulo, centro, centros: plural(centro) });
 }
 
 let limpiezaVista = null;
@@ -196,6 +201,8 @@ export async function enrutar() {
   marco.classList.remove('menu-abierto');
   marco.querySelectorAll('[data-ruta]').forEach((a) => a.classList.toggle('activo', a.dataset.ruta === ruta));
   $('#titulo-vista').textContent = titulo(ruta);
+  // Sin conexión la pantalla de registro debe quedar libre: la guía no se abre sola
+  mostrarGuia(ruta, { automatica: !estado.sinConexion });
   if (typeof limpiezaVista === 'function') { try { limpiezaVista(); } catch { /* */ } }
   limpiezaVista = null;
   const turno = ++navegacion;
