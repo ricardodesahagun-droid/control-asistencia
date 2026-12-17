@@ -11,6 +11,7 @@ const ACCIONES = {
   cancela_incidencia: 'Incidencia cancelada', acepta_documento: 'Aceptación de documento', configuracion_empresa: 'Cambio de configuración',
   configuracion_inicial: 'Configuración inicial', exporta_reporte: 'Exportación de reporte', verifica_integridad: 'Verificación de integridad',
   crea_respaldo: 'Respaldo creado', descarga_respaldo: 'Respaldo descargado',
+  envia_respaldo: 'Respaldo enviado fuera del servidor', falla_envio_respaldo: 'Falló el envío del respaldo',
 };
 
 export async function mostrar(raiz, { estado }) {
@@ -27,9 +28,10 @@ export async function mostrar(raiz, { estado }) {
         </article>
         ${esAdmin ? html`<article class="panel">
           <header><h2>Respaldos</h2></header>
-          <p class="nota">Se crea un respaldo automático cada día. Guarde copias fuera de este equipo.
-            Los respaldos <b>no están cifrados</b> y contienen datos personales del personal: guárdelos en un lugar
-            protegido (por ejemplo, una carpeta o unidad cifrada) y no los envíe por correo ni mensajería.</p>
+          <p class="nota">Se crea un respaldo automático cada día en este servidor. Los que descarga aquí
+            <b>no están cifrados</b> y contienen datos personales del personal: guárdelos en un lugar protegido
+            y no los envíe por correo ni mensajería.</p>
+          <div id="remoto"></div>
           <div id="respaldos"></div>
         </article>` : ''}
       </div>
@@ -63,8 +65,24 @@ export async function mostrar(raiz, { estado }) {
     $('#lista', raiz).querySelectorAll('[data-pag]').forEach((b) => b.addEventListener('click', () => { filtros.pagina += Number(b.dataset.pag); cargarLista(); }));
   }
 
+  async function cargarRemoto() {
+    const r = await api('/respaldos/remoto');
+    const fecha = (iso) => new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+    const guia = html`<a href="https://github.com/ricardodesahagun-droid/control-asistencia/blob/main/docs/INSTALACION.md#respaldo-fuera-del-servidor" target="_blank" rel="noopener">Cómo configurarla</a>`;
+    montar($('#remoto', raiz), r.configurado ? html`
+      <div class="resultado-integridad ${r.error ? 'mal' : 'ok'}">${ico(r.error ? 'alerta' : 'escudo')}<div>
+        <b>${r.error ? 'Falló el último envío fuera del servidor' : 'Copia cifrada fuera del servidor: activa'}</b>
+        ${r.error ? html`<small>${r.error}</small>` : ''}
+        <small>${r.ultimo_ok ? `Última copia enviada: ${fecha(r.ultimo_ok)}, ${(r.ultimo_bytes / 1024).toFixed(0)} KB` : 'Aún no se ha enviado ninguna copia: se enviará con el próximo respaldo.'}</small>
+        <small>Destino: ${r.destino} (se conservan las ${r.conservar} más recientes)</small></div></div>` : html`
+      <div class="banda-info rechazo"><p>${ico('alerta')} <b>Los respaldos solo están en este servidor.</b>
+        Si el servidor se daña o se cancela, se pierden todos los registros. Configure la copia cifrada fuera del servidor. ${guia}</p>
+        ${r.error_configuracion ? html`<p><b>Configuración incompleta:</b> ${r.error_configuracion}</p>` : ''}</div>`);
+  }
+
   async function cargarRespaldos() {
     if (!esAdmin) return;
+    cargarRemoto().catch(() => {});
     const lista = await api('/respaldos');
     montar($('#respaldos', raiz), html`
       <button class="btn secundario" data-respaldar>${ico('mas')}Crear respaldo ahora</button>
@@ -72,7 +90,14 @@ export async function mostrar(raiz, { estado }) {
         <li><div><b class="num">${r.archivo.replace('asistencia_', '').replace('.db', '')}</b><small>${(r.bytes / 1024).toFixed(0)} KB</small></div>
           <button class="btn-texto" data-bajar="${r.archivo}">${ico('descarga')}Descargar</button></li>`)}</ul>` : html`<p class="tenue">Aún no hay respaldos.</p>`}`);
     $('[data-respaldar]', raiz).addEventListener('click', async () => {
-      try { await api('/respaldos', { metodo: 'POST' }); aviso('Respaldo creado.'); cargarRespaldos(); } catch (e) { aviso(e.message, 'error'); }
+      const boton = $('[data-respaldar]', raiz);
+      boton.disabled = true;
+      try {
+        const r = await api('/respaldos', { metodo: 'POST' });
+        if (r.remoto && !r.remoto.enviado) aviso(`Respaldo creado en el servidor, pero no se pudo enviar fuera: ${r.remoto.error}`, 'error');
+        else aviso(r.remoto ? 'Respaldo creado y enviado fuera del servidor.' : 'Respaldo creado.');
+        cargarRespaldos();
+      } catch (e) { aviso(e.message, 'error'); boton.disabled = false; }
     });
     $('#respaldos', raiz).querySelectorAll('[data-bajar]').forEach((b) => b.addEventListener('click', () => descargar(urlApi(`/respaldos/${encodeURIComponent(b.dataset.bajar)}`))));
   }

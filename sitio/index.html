@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jornada Libre: registro electrónico de jornada laboral, gratis</title>
+<meta name="description" content="Sistema gratuito y de código abierto para el registro electrónico de la jornada laboral que exige el artículo 132, fracción XXXIV, de la Ley Federal del Trabajo. Se instala en tu propio servidor.">
+<meta property="og:title" content="Jornada Libre: el registro de jornada que pide la ley, gratis">
+<meta property="og:description" content="Tu personal registra entrada y salida desde el celular. Sin suscripción, sin anuncios, en tu propio servidor.">
+<meta property="og:image" content="https://jornadalibre.tech/capturas/tablero.png">
+<meta name="theme-color" content="#14202c">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="preload" href="fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: 'Archivo'; src: url(fuentes/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: 'Atkinson'; src: url(fuentes/atkinson.woff2) format('woff2'); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Atkinson'; src: url(fuentes/atkinson-italica.woff2) format('woff2'); font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Doto'; src: url(fuentes/doto.woff2) format('woff2'); font-weight: 100 900; font-display: block; }
+
+:root {
+  --papel: #eef1f4;
+  --blanco: #ffffff;
+  --tinta: #14202c;
+  --tinta-2: #3d4b59;
+  --marca: #1e3a5f;
+  --linea: #cfd7df;
+  --cartulina: #ead9a6;
+  --cartulina-linea: #c9b47a;
+  --sello: #b42318;
+  --verde: #17734c;
+  --verde-claro: #2fb57a;
+  --titular: 'Archivo', 'Arial Narrow', sans-serif;
+  --texto: 'Atkinson', system-ui, sans-serif;
+  --medida: 38rem;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 1.5rem; }
+body {
+  margin: 0; overflow-x: clip; background: var(--papel); color: var(--tinta);
+  font: 400 1.125rem/1.6 var(--texto);
+  text-rendering: optimizeLegibility;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--marca); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--verde-claro); outline-offset: 3px; border-radius: 4px; }
+
+h1, h2, h3 { font-family: var(--titular); font-stretch: 112%; line-height: 1.05; margin: 0; letter-spacing: -.01em; }
+h1 { font-size: clamp(2.4rem, 5.4vw, 4.1rem); font-weight: 820; }
+h2 { font-size: clamp(1.9rem, 3.6vw, 2.75rem); font-weight: 780; max-width: 22ch; }
+h3 { font-size: 1.3rem; font-weight: 700; font-stretch: 104%; line-height: 1.2; }
+p { margin: 0 0 1em; max-width: var(--medida); }
+
+.visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.marco { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
+.seccion { padding-block: clamp(4rem, 9vw, 7rem); }
+.seccion > .marco > h2 + p, .seccion > .marco > h2 + .entrada { margin-top: 1.25rem; }
+.entrada { font-size: 1.25rem; color: var(--tinta-2); }
+
+/* Barra superior */
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
+.firma { display: flex; align-items: center; gap: .6rem; font: 760 1.15rem/1 var(--titular); font-stretch: 112%; color: var(--tinta); text-decoration: none; }
+.firma img { width: 2rem; height: 2rem; }
+.barra nav { display: flex; gap: 1.5rem; font-size: 1rem; }
+.barra nav a { color: var(--tinta-2); text-decoration: none; }
+.barra nav a:hover { color: var(--tinta); text-decoration: underline; }
+
+/* Botones */
+.botones { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
+.boton {
+  display: inline-flex; align-items: center; gap: .55rem; min-height: 3.25rem; padding: .8rem 1.4rem;
+  border-radius: .5rem; font: 700 1.05rem/1.2 var(--texto); text-decoration: none; cursor: pointer;
+  border: 2px solid var(--tinta); transition: background-color .15s, color .15s, transform .1s;
+}
+.boton:active { transform: translateY(1px); }
+.boton-lleno { background: var(--tinta); color: var(--blanco); }
+.boton-lleno:hover { background: var(--marca); border-color: var(--marca); }
+.boton-hueco { background: transparent; color: var(--tinta); }
+.boton-hueco:hover { background: var(--blanco); }
+.boton-wa { background: var(--verde); border-color: var(--verde); color: var(--blanco); }
+.boton-wa:hover { background: #115c3c; border-color: #115c3c; }
+.boton svg { width: 1.25rem; height: 1.25rem; flex: none; }
+
+/* Portada */
+.portada { display: grid; grid-template-columns: 1.15fr .85fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; padding-block: clamp(2.5rem, 6vw, 5rem) clamp(4rem, 8vw, 6rem); }
+.portada > * { min-width: 0; }
+.portada h1 { max-width: 15ch; text-wrap: balance; }
+.portada .entrada { margin-top: 1.5rem; max-width: 33rem; }
+.nota-ley { margin-top: 1.75rem; font-size: .95rem; color: var(--tinta-2); max-width: 30rem; }
+
+/* La tarjeta de checador */
+.tarjeta {
+  position: relative; background: var(--cartulina); color: #2b2416;
+  padding: 1.4rem 1.4rem 1.6rem; border-radius: 3px; transform: rotate(-2.2deg);
+  box-shadow: 0 1px 0 #d6c286, 0 18px 40px -18px rgba(20, 32, 44, .45);
+  font-family: var(--texto); max-width: 25rem; justify-self: center; width: 100%;
+}
+.tarjeta::before { /* muesca de la tarjeta */
+  content: ''; position: absolute; top: -1px; left: 50%; width: 3.2rem; height: .9rem; translate: -50% 0;
+  background: var(--papel); border-radius: 0 0 2rem 2rem;
+}
+.tarjeta-cabeza { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; padding-bottom: .9rem; border-bottom: 2px solid #2b2416; font-size: .82rem; }
+.tarjeta-cabeza strong { font: 800 1.05rem/1.1 var(--titular); font-stretch: 125%; letter-spacing: .04em; grid-column: 1 / -1; margin-bottom: .35rem; }
+.tarjeta-cabeza span b { font-weight: 700; }
+.tarjeta table { width: 100%; border-collapse: collapse; margin-top: .4rem; }
+.tarjeta th { font-size: .72rem; font-weight: 700; text-align: center; padding: .35rem 0 .3rem; color: #5a4c2c; }
+.tarjeta th:first-child { text-align: left; }
+.tarjeta td { border-top: 1px solid var(--cartulina-linea); padding: .3rem 0; text-align: center; height: 2.1rem; }
+.tarjeta td:first-child { text-align: left; font-weight: 700; font-size: .85rem; width: 2.8rem; }
+.hora { font: 900 1.12rem/1 'Doto', ui-monospace, monospace; color: #2a3340; letter-spacing: .02em; display: inline-block; }
+.hora.roja { color: var(--sello); }
+.tarjeta-pie { display: flex; justify-content: space-between; align-items: end; margin-top: .9rem; font-size: .78rem; color: #5a4c2c; }
+.sello {
+  font: 800 .8rem/1.1 var(--titular); font-stretch: 118%; color: var(--sello); border: 2px solid var(--sello);
+  padding: .3rem .55rem; border-radius: 4px; transform: rotate(6deg); text-align: center; opacity: .88;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .tarjeta .hora, .js .tarjeta .sello { opacity: 0; }
+  .js .tarjeta.lista .hora { animation: estampa .22s ease-out forwards; animation-delay: calc(var(--i) * 90ms + 250ms); }
+  .js .tarjeta.lista .sello { animation: estampa .3s ease-out forwards; animation-delay: 2.1s; }
+  @keyframes estampa { from { opacity: 0; transform: scale(1.35); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+}
+
+/* Calendario de obligación */
+.oscuro { background: var(--tinta); color: #e8edf2; }
+.oscuro h2 { color: var(--blanco); }
+.oscuro .entrada, .oscuro p { color: #b9c4cf; }
+.oscuro a { color: #9cc7f0; }
+.linea-tiempo { list-style: none; margin: 3.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); position: relative; }
+.linea-tiempo::before { content: ''; position: absolute; left: 0; right: 0; top: 4.15rem; height: 2px; background: #3a4a5a; }
+.linea-tiempo li { position: relative; padding-right: 1.5rem; }
+.linea-tiempo .fecha { font: 800 1rem/1.2 var(--titular); font-stretch: 110%; color: var(--blanco); height: 3.3rem; display: flex; align-items: end; }
+.linea-tiempo .punto { width: 1rem; height: 1rem; border-radius: 50%; background: var(--verde-claro); margin: .5rem 0 1.25rem; position: relative; z-index: 1; box-shadow: 0 0 0 5px var(--tinta); }
+.linea-tiempo .punto.hueco { background: var(--tinta); border: 2px solid #8796a5; }
+.linea-tiempo .cuantos { font: 760 2.1rem/1 var(--titular); font-stretch: 100%; color: var(--blanco); }
+.linea-tiempo .cuantos small { font-size: 1rem; font-weight: 600; color: #b9c4cf; }
+.linea-tiempo p { font-size: 1rem; margin-top: .6rem; }
+.aclaraciones { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 4rem; margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid #2d3b49; }
+.aclaraciones h3 { color: var(--blanco); margin-bottom: .6rem; }
+.aclaraciones p { font-size: 1rem; }
+
+/* Qué hace */
+.funcion { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; margin-top: 4.5rem; }
+.funcion:first-of-type { margin-top: 3rem; }
+.funcion.al-reves .texto { order: 2; }
+.funcion h3 { font-size: 1.6rem; margin-bottom: .9rem; }
+.funcion ul { margin: 0; padding-left: 1.15rem; max-width: var(--medida); }
+.funcion li { margin-bottom: .45rem; }
+.funcion li::marker { color: var(--verde); }
+.pantalla { border-radius: .6rem; border: 1px solid var(--linea); box-shadow: 0 20px 40px -24px rgba(20, 32, 44, .35); background: var(--blanco); }
+.celulares { display: flex; gap: 1.25rem; justify-content: center; }
+.celulares img { width: min(15rem, 46%); border-radius: 1.6rem; border: 6px solid var(--tinta); box-shadow: 0 20px 40px -24px rgba(20, 32, 44, .5); }
+.celulares img:last-child { margin-top: 2.5rem; }
+
+/* Demo */
+.demo { background: var(--blanco); border-block: 1px solid var(--linea); }
+.demo .marco { display: grid; grid-template-columns: 1.2fr 1fr; gap: 3rem; align-items: center; }
+.demo dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .6rem 1.25rem; font-size: 1rem; }
+.demo dt { font-weight: 700; }
+.demo dd { margin: 0; color: var(--tinta-2); }
+
+/* Comparación */
+.comparar { margin-top: 3rem; width: 100%; border-collapse: collapse; font-size: 1rem; }
+.comparar th, .comparar td { text-align: left; vertical-align: top; padding: 1.1rem 1.5rem 1.1rem 0; border-top: 1px solid var(--linea); }
+.comparar thead th { border-top: 0; padding-bottom: .9rem; font: 760 1.15rem/1.2 var(--titular); font-stretch: 108%; }
+.comparar thead th:nth-child(2) { color: var(--verde); }
+.comparar tbody th { font-weight: 700; width: 22%; }
+.comparar td { width: 39%; color: var(--tinta-2); }
+.comparar tbody tr:last-child > * { border-bottom: 1px solid var(--linea); }
+.conviene { margin-top: 3.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 4rem; }
+.conviene h3 { margin-bottom: .75rem; }
+.conviene ul { margin: 0; padding-left: 1.15rem; }
+.conviene li { margin-bottom: .5rem; }
+
+/* Costos */
+.cuenta { margin-top: 3rem; max-width: 46rem; border-top: 3px solid var(--tinta); }
+.renglon { display: grid; grid-template-columns: 1fr auto; gap: .3rem 2rem; padding: 1.35rem 0; border-bottom: 1px solid var(--linea); }
+.renglon h3 { font-size: 1.2rem; }
+.renglon p { grid-column: 1; font-size: 1rem; color: var(--tinta-2); margin: 0; }
+.monto { font: 780 1.5rem/1.1 var(--titular); font-stretch: 100%; text-align: right; grid-row: 1; grid-column: 2; white-space: nowrap; }
+.monto small { display: block; font: 400 .9rem/1.4 var(--texto); color: var(--tinta-2); }
+.precios { grid-column: 1 / -1; margin-top: .75rem; width: 100%; border-collapse: collapse; font-size: 1rem; }
+.precios th, .precios td { text-align: left; padding: .55rem .75rem .55rem 0; border-top: 1px solid var(--linea); vertical-align: top; }
+.precios thead th { border-top: 0; font-weight: 700; color: var(--tinta-2); font-size: .9rem; }
+.precios td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.precios .sube { font-weight: 700; color: var(--sello); }
+.letra-chica { font-size: .95rem; color: var(--tinta-2); margin-top: 1.5rem; max-width: 46rem; }
+
+/* Instalación */
+.pasos { list-style: none; counter-reset: paso; padding: 0; margin: 3rem 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; }
+.pasos li { counter-increment: paso; border-top: 3px solid var(--tinta); padding-top: 1.1rem; }
+.pasos li::before { content: counter(paso); font: 800 3rem/1 var(--titular); font-stretch: 125%; color: var(--marca); display: block; margin-bottom: .75rem; }
+.pasos h3 { margin-bottom: .5rem; }
+.pasos p { font-size: 1rem; }
+.ayuda { margin-top: 4rem; display: grid; grid-template-columns: 1fr auto; gap: 1.5rem 3rem; align-items: center; background: var(--blanco); border: 1px solid var(--linea); border-left: 6px solid var(--verde); border-radius: .5rem; padding: 2rem; }
+.ayuda h3 { font-size: 1.5rem; margin-bottom: .6rem; }
+.ayuda p { margin: 0; }
+.ayuda p + p { margin-top: .6rem; }
+
+/* Preguntas */
+.preguntas { margin-top: 2.5rem; max-width: 46rem; }
+.preguntas details { border-bottom: 1px solid var(--linea); }
+.preguntas details:first-child { border-top: 1px solid var(--linea); }
+.preguntas summary { list-style: none; cursor: pointer; padding: 1.15rem 2.5rem 1.15rem 0; position: relative; font: 700 1.15rem/1.35 var(--texto); }
+.preguntas summary::-webkit-details-marker { display: none; }
+.preguntas summary::after { content: ''; position: absolute; right: .4rem; top: 1.45rem; width: .65rem; height: .65rem; border-right: 2px solid var(--tinta); border-bottom: 2px solid var(--tinta); transform: rotate(45deg); transition: transform .2s; }
+.preguntas details[open] summary::after { transform: translateY(.3rem) rotate(-135deg); }
+.preguntas details > div { padding-bottom: 1.25rem; }
+.preguntas details p { font-size: 1.05rem; }
+.preguntas details p:last-child { margin-bottom: 0; }
+
+/* Pie */
+.pie { background: var(--tinta); color: #b9c4cf; padding-block: 3.5rem; font-size: .95rem; }
+.pie .marco { display: grid; grid-template-columns: 1.4fr 1fr; gap: 2rem 4rem; }
+.pie a { color: #e8edf2; }
+.pie .firma { color: var(--blanco); margin-bottom: 1rem; }
+.pie ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.pie p { max-width: 34rem; }
+
+@media (max-width: 860px) {
+  .barra nav { display: none; }
+  .portada, .funcion, .demo .marco, .aclaraciones, .pie .marco, .ayuda { grid-template-columns: 1fr; }
+  .funcion.al-reves .texto { order: 0; }
+  .tarjeta { transform: rotate(-1.5deg); padding-inline: 1rem; }
+  .hora { font-size: 1rem; }
+  .tarjeta th { font-size: .68rem; }
+  .linea-tiempo { grid-template-columns: 1fr; gap: 0; margin-top: 2.5rem; }
+  .linea-tiempo::before { top: 0; bottom: 0; left: .45rem; right: auto; width: 2px; height: auto; }
+  .linea-tiempo li { padding: 0 0 2rem 2.5rem; }
+  .linea-tiempo .fecha { height: auto; }
+  .linea-tiempo .punto { position: absolute; left: 0; top: .2rem; margin: 0; }
+  .linea-tiempo .cuantos { margin-top: .4rem; }
+  .pasos { grid-template-columns: 1fr; gap: 2rem; }
+  .conviene { grid-template-columns: 1fr; }
+  .comparar thead { display: none; }
+  .comparar tr { display: block; padding: 1rem 0; border-top: 1px solid var(--linea); }
+  .comparar th, .comparar td { display: block; width: auto; border: 0; padding: .2rem 0; }
+  .comparar tbody tr:last-child > * { border-bottom: 0; }
+  .comparar tbody th { font-size: 1.05rem; margin-bottom: .3rem; width: auto; }
+  .comparar td::before { content: attr(data-col); display: block; font-weight: 700; font-size: .85rem; color: var(--tinta); margin-top: .5rem; }
+  .precios thead { display: none; }
+  .precios tr { display: grid; grid-template-columns: 1fr 1fr; padding: .6rem 0; border-top: 1px solid var(--linea); }
+  .precios th, .precios td { border: 0; padding: .15rem .5rem .15rem 0; }
+  .precios tbody th { grid-column: 1 / -1; }
+  .precios td::before { content: attr(data-col); display: block; font-size: .8rem; color: var(--tinta-2); }
+}
+@media (max-width: 480px) {
+  body { font-size: 1.0625rem; }
+  .renglon { grid-template-columns: 1fr; }
+  .monto { grid-row: auto; grid-column: 1; text-align: left; }
+  .boton { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<script>document.documentElement.classList.add('js')</script>
+
+<header class="marco barra">
+  <a class="firma" href="#"><img src="icono.svg" alt="">Jornada Libre</a>
+  <nav aria-label="Secciones">
+    <a href="#fechas">¿Desde cuándo?</a>
+    <a href="#por-que">¿Por qué así?</a>
+    <a href="#costos">Costos</a>
+    <a href="#instalar">Instalar</a>
+    <a href="#preguntas">Preguntas</a>
+  </nav>
+</header>
+
+<main>
+<section class="marco portada">
+  <div>
+    <h1>El registro de jornada que pide la ley, sin pagar suscripción.</h1>
+    <p class="entrada">Tu personal registra su entrada y su salida desde el celular. Recursos Humanos ve quién está trabajando, revisa incidencias y descarga los reportes. Todo queda en tu propio servidor.</p>
+    <div class="botones">
+      <a class="boton boton-lleno" href="https://demo.jornadalibre.tech">Probar la demo</a>
+      <a class="boton boton-hueco" href="#instalar">Cómo instalarlo</a>
+    </div>
+    <p class="nota-ley">Cumple con el artículo 132, fracción XXXIV, de la Ley Federal del Trabajo y con las disposiciones de la STPS publicadas en el DOF el 16 de diciembre de 2026.</p>
+  </div>
+
+  <figure class="tarjeta" aria-label="Ejemplo de una semana de registros">
+    <div class="tarjeta-cabeza">
+      <strong>TARJETA DE ASISTENCIA</strong>
+      <span><b>Ana López</b>, núm. 0142</span>
+      <span>Semana 2, 2027</span>
+    </div>
+    <table>
+      <thead><tr><th>Día</th><th>Entrada</th><th>Comida</th><th>Regreso</th><th>Salida</th></tr></thead>
+      <tbody>
+        <tr><td>Lun</td><td><span class="hora" style="--i:0">08:57</span></td><td><span class="hora" style="--i:1">14:02</span></td><td><span class="hora" style="--i:2">14:58</span></td><td><span class="hora" style="--i:3">18:03</span></td></tr>
+        <tr><td>Mar</td><td><span class="hora" style="--i:4">08:54</span></td><td><span class="hora" style="--i:5">14:00</span></td><td><span class="hora" style="--i:6">15:01</span></td><td><span class="hora" style="--i:7">18:00</span></td></tr>
+        <tr><td>Mié</td><td><span class="hora roja" style="--i:8">09:21</span></td><td><span class="hora" style="--i:9">14:05</span></td><td><span class="hora" style="--i:10">15:00</span></td><td><span class="hora" style="--i:11">18:10</span></td></tr>
+        <tr><td>Jue</td><td><span class="hora" style="--i:12">08:59</span></td><td><span class="hora" style="--i:13">13:58</span></td><td><span class="hora" style="--i:14">14:57</span></td><td><span class="hora roja" style="--i:15">20:02</span></td></tr>
+        <tr><td>Vie</td><td><span class="hora" style="--i:16">08:56</span></td><td><span class="hora" style="--i:17">14:01</span></td><td><span class="hora" style="--i:18">15:00</span></td><td><span class="hora" style="--i:19">18:01</span></td></tr>
+      </tbody>
+    </table>
+    <div class="tarjeta-pie">
+      <span>En rojo: retardo y 2 h extra</span>
+      <span class="sello">SIN<br>ALTERAR</span>
+    </div>
+  </figure>
+</section>
+
+<section class="seccion oscuro" id="fechas">
+  <div class="marco">
+    <h2>¿Te toca? Depende de cuántas personas trabajan en cada centro de trabajo.</h2>
+    <p class="entrada">Las disposiciones entran en vigor el 1 de enero de 2027, pero la obligación llega por etapas. Se cuenta por centro de trabajo, no por empresa: una sucursal con 30 personas tiene hasta 2030 aunque la empresa tenga 400.</p>
+    <ol class="linea-tiempo">
+      <li>
+        <div class="fecha">1 de mayo de 2027</div>
+        <div class="punto"></div>
+        <div class="cuantos">251 o más <small>personas</small></div>
+        <p>Los centros de trabajo grandes empiezan primero.</p>
+      </li>
+      <li>
+        <div class="fecha">1 de enero de 2029</div>
+        <div class="punto"></div>
+        <div class="cuantos">51 a 250</div>
+        <p>Centros medianos.</p>
+      </li>
+      <li>
+        <div class="fecha">1 de enero de 2030</div>
+        <div class="punto"></div>
+        <div class="cuantos">11 a 50</div>
+        <p>Centros pequeños.</p>
+      </li>
+      <li>
+        <div class="fecha">Sin fecha</div>
+        <div class="punto hueco"></div>
+        <div class="cuantos">1 a 10</div>
+        <p>No están obligados. Pueden llevar el registro si quieren.</p>
+      </li>
+    </ol>
+    <div class="aclaraciones">
+      <div>
+        <h3>Quiénes quedan fuera</h3>
+        <p>Autotransporte, buques, aviación y ferrocarril; deportistas y artistas; trabajo a domicilio y del hogar; industria familiar; agentes de comercio y vendedores que trabajan fuera del establecimiento; personal de confianza y jefaturas con autonomía, entre otros. También pueden usarlo de forma voluntaria.</p>
+      </div>
+      <div>
+        <h3>Qué debe guardar el registro</h3>
+        <p>Fecha, hora de entrada y de salida, descansos, horas ordinarias y extra, e incidencias. De la empresa, su razón social y RFC o registro patronal; de cada persona, nombre, CURP y puesto. Se conserva durante la relación laboral y un año después. <a href="https://dof.gob.mx/nota_detalle.php?codigo=5807804&amp;fecha=16/12/2026">Lee el texto en el DOF</a>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="seccion" id="que-hace">
+  <div class="marco">
+    <h2>Lo que hace, sin funciones de relleno.</h2>
+
+    <div class="funcion">
+      <div class="texto">
+        <h3>Cada quien checa desde su celular</h3>
+        <ul>
+          <li>Funciona en oficina, sucursal, planta, en ruta o desde casa, y las modalidades pueden convivir en la misma empresa.</li>
+          <li>La ubicación se valida contra la zona del centro de trabajo.</li>
+          <li>Si no hay señal, el celular guarda el registro con su hora y lo envía cuando vuelve la conexión.</li>
+          <li>No hay que instalar nada desde una tienda de aplicaciones: se abre en el navegador y se agrega a la pantalla de inicio.</li>
+        </ul>
+      </div>
+      <div class="celulares">
+        <img src="capturas/checar-home-office.png" width="390" height="844" alt="Pantalla del celular para registrar la entrada desde casa" loading="lazy">
+        <img src="capturas/personal-movil.png" width="390" height="844" alt="Pantalla del celular con el registro del día de un trabajador en ruta" loading="lazy">
+      </div>
+    </div>
+
+    <div class="funcion al-reves">
+      <div class="texto">
+        <h3>Recursos Humanos ve el día completo</h3>
+        <ul>
+          <li>Quién está trabajando, quién llegó tarde y quién no ha registrado su salida.</li>
+          <li>Retardos, faltas, horas extra y registros fuera de zona aparecen como incidencias para revisarlas.</li>
+          <li>Turnos fijos, rotativos y nocturnos, descansos y vacaciones.</li>
+        </ul>
+      </div>
+      <img class="pantalla" src="capturas/tablero.png" width="1280" height="800" alt="Tablero con el personal trabajando, ausencias e incidencias del día" loading="lazy">
+    </div>
+
+    <div class="funcion">
+      <div class="texto">
+        <h3>Reportes para la autoridad, sin retoques posibles</h3>
+        <ul>
+          <li>Descarga en PDF, CSV y JSON, los formatos que piden las disposiciones.</li>
+          <li>Ningún registro se puede borrar. Cada corrección queda en una bitácora con quién la hizo y por qué.</li>
+          <li>Cada trabajador consulta sus propios registros y puede pedir una aclaración.</li>
+        </ul>
+      </div>
+      <img class="pantalla" src="capturas/reportes.png" width="1280" height="800" alt="Reporte de jornadas con horas ordinarias, extra e incidencias" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<section class="seccion demo" id="demo">
+  <div class="marco">
+    <div>
+      <h2>Pruébalo antes de instalar nada.</h2>
+      <p class="entrada">La demo es una empresa de ejemplo con oficina, almacén, personal en ruta y trabajo desde casa. Entra con un clic como administración, como Recursos Humanos o como trabajador.</p>
+      <div class="botones">
+        <a class="boton boton-lleno" href="https://demo.jornadalibre.tech">Abrir la demo</a>
+      </div>
+    </div>
+    <dl>
+      <dt>Se reinicia</dt><dd>Cada día a las 4:00, hora del centro de México. Lo que cambies ahí no le afecta a nadie.</dd>
+      <dt>Datos</dt><dd>Personas y registros inventados. No escribas información real.</dd>
+      <dt>En el celular</dt><dd>Ábrela en el teléfono para probar el registro con ubicación.</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="seccion" id="por-que">
+  <div class="marco">
+    <h2>¿Por qué en tu propio servidor y no en una app de pago?</h2>
+    <p class="entrada">Con la reforma salieron muchas apps de control de asistencia. Casi todas cobran por trabajador cada mes y guardan tus datos en sus servidores. Jornada Libre funciona distinto, y eso tiene ventajas y también costos. Aquí están las dos cosas.</p>
+    <table class="comparar">
+      <thead><tr><th><span class="visualmente-oculto">Tema</span></th><th>Jornada Libre en tu servidor</th><th>Una app de pago</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Lo que pagas</th>
+          <td data-col="Jornada Libre">El servidor, que cuesta lo mismo con 15 que con 300 personas.</td>
+          <td data-col="App de pago">Entre $13 y $99 por trabajador al mes, según la app y el plan. El costo crece con tu plantilla.</td></tr>
+        <tr><th scope="row">Dónde viven los datos</th>
+          <td data-col="Jornada Libre">En tu servidor. Nadie más los ve.</td>
+          <td data-col="App de pago">En los servidores del proveedor, que tiene acceso a la CURP, las ubicaciones y los horarios de tu personal.</td></tr>
+        <tr><th scope="row">Si el proveedor cierra o sube precios</th>
+          <td data-col="Jornada Libre">El sistema y los registros siguen en tu servidor. Nadie puede quitártelos.</td>
+          <td data-col="App de pago">Dependes de que te entreguen tus registros, que debes conservar hasta un año después de cada relación laboral.</td></tr>
+        <tr><th scope="row">Quién lo mantiene</th>
+          <td data-col="Jornada Libre">Tú: actualizarlo de vez en cuando y renovar el pago del servidor. Los respaldos se envían solos, cifrados, a un almacenamiento en la nube.</td>
+          <td data-col="App de pago">El proveedor se encarga de todo.</td></tr>
+        <tr><th scope="row">Soporte</th>
+          <td data-col="Jornada Libre">Por WhatsApp, conmigo, sin contrato de servicio.</td>
+          <td data-col="App de pago">Mesa de ayuda, y en algunos planes, con tiempos de respuesta garantizados.</td></tr>
+        <tr><th scope="row">Se puede revisar por dentro</th>
+          <td data-col="Jornada Libre">Sí. El código es abierto y cada registro queda sellado, así que cualquiera puede comprobar que no se alteró.</td>
+          <td data-col="App de pago">No. Tienes que confiar en lo que dice el proveedor.</td></tr>
+      </tbody>
+    </table>
+    <div class="conviene">
+      <div>
+        <h3>Te conviene Jornada Libre si</h3>
+        <ul>
+          <li>Tienes más de 15 o 20 trabajadores: a partir de ahí, el servidor sale más barato que las apps que cobran por persona.</li>
+          <li>Quieres que los datos de tu personal no salgan de tu empresa.</li>
+          <li>Prefieres no depender de un proveedor para conservar tus registros.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Te conviene más una app de pago si</h3>
+        <ul>
+          <li>No tienes a nadie que pueda hacerse cargo del servidor, ni siquiera de vez en cuando.</li>
+          <li>Necesitas soporte con contrato o que el registro se conecte con tu sistema de nómina.</li>
+          <li>Tienes pocos trabajadores: con 5 o 10 personas, varias apps cuestan menos que el servidor, y algunas son gratis hasta cierto número de trabajadores.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="letra-chica">Precios de apps publicados en sus sitios y en comparadores en diciembre de 2026, antes de IVA en la mayoría de los casos.</p>
+  </div>
+</section>
+
+<section class="seccion" id="costos">
+  <div class="marco">
+    <h2>Lo que cuesta, completo.</h2>
+    <p class="entrada">El sistema es gratis. Lo que sí se paga es el lugar donde se instala, y prefiero que lo sepas desde ahora.</p>
+
+    <div class="cuenta">
+      <div class="renglon">
+        <h3>El sistema</h3>
+        <div class="monto">$0</div>
+        <p>Sin suscripción, sin anuncios y sin límite de trabajadores. Las actualizaciones también son gratis. Es código abierto con licencia MIT: puedes revisarlo, modificarlo o pedirle a alguien de confianza que lo haga.</p>
+      </div>
+      <div class="renglon">
+        <h3>Tus datos</h3>
+        <div class="monto">$0</div>
+        <p>Viven en tu servidor. Ni yo ni nadie más los ve. El sistema no manda información a ningún otro lado.</p>
+      </div>
+      <div class="renglon">
+        <h3>El servidor</h3>
+        <div class="monto">Desde $0</div>
+        <p>Puede ser una computadora de la oficina que esté siempre prendida y conectada, o un servidor en internet (VPS). Probé el sistema en un VPS de Hostinger, plan KVM 1, y estos son sus precios:</p>
+        <table class="precios">
+          <thead><tr><th>Forma de pago</th><th>Primer periodo</th><th>Después, al renovar</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Mensual</th><td class="num" data-col="Primer mes">$140.99</td><td class="num sube" data-col="Al renovar">$308.99 al mes</td></tr>
+            <tr><th scope="row">Anual</th><td class="num" data-col="Primer año">$1,391.88<br><small>unos $116 al mes</small></td><td class="num sube" data-col="Al renovar">$2,867.88 al año<br><small>unos $239 al mes</small></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="renglon">
+        <h3>Que yo lo instale</h3>
+        <div class="monto">$1,200<small>pago único, opcional</small></div>
+        <p>Si prefieres no hacerlo tú, lo instalo en tu servidor, te dejo configurada la copia de respaldo fuera del servidor y listo el acceso de administración. No incluye el servidor.</p>
+      </div>
+    </div>
+    <p class="letra-chica">Precios de Hostinger en pesos mexicanos, consultados el 16 de diciembre de 2026. Pueden cambiar y conviene confirmar en su sitio si incluyen IVA. Sirve cualquier otro proveedor que ofrezca un servidor Linux con 1 GB de memoria. No hace falta comprar un dominio.</p>
+  </div>
+</section>
+
+<section class="seccion" id="instalar">
+  <div class="marco">
+    <h2>Instalarlo toma una tarde, sin escribir comandos.</h2>
+    <ol class="pasos">
+      <li>
+        <h3>Contrata el servidor</h3>
+        <p>Un VPS con Ubuntu y Docker, o usa una computadora de la oficina que esté siempre encendida.</p>
+      </li>
+      <li>
+        <h3>Pega una dirección en el panel</h3>
+        <p>En el administrador de Docker del proveedor, crea un proyecto desde la dirección que viene en la guía. El sistema se descarga y arranca solo.</p>
+      </li>
+      <li>
+        <h3>Da de alta tu empresa</h3>
+        <p>Abre la dirección que te muestra el panel, escribe el código de instalación y registra tu empresa, tus centros de trabajo y tu personal.</p>
+      </li>
+    </ol>
+    <div class="botones">
+      <a class="boton boton-hueco" href="https://github.com/ricardodesahagun-droid/control-asistencia/blob/main/docs/INSTALACION.md">Ver la guía paso a paso</a>
+    </div>
+
+    <div class="ayuda">
+      <div>
+        <h3>¿Tienes dudas o prefieres que lo instale yo?</h3>
+        <p>Escríbeme por WhatsApp al 56 5348 1370. Te respondo qué servidor te conviene y cuánto te va a costar.</p>
+      </div>
+      <a class="boton boton-wa" href="https://wa.me/525653481370?text=Hola%2C%20me%20interesa%20Jornada%20Libre">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.5-.2Z"/></svg>
+        Escribir por WhatsApp
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="seccion" id="preguntas">
+  <div class="marco">
+    <h2>Preguntas frecuentes</h2>
+    <div class="preguntas">
+      <details>
+        <summary>¿De verdad es gratis? ¿Cuál es el truco?</summary>
+        <div>
+          <p>No hay truco. El sistema es código abierto y nunca va a cobrar por usuario ni por mes. Lo que pagas es el servidor, directamente a tu proveedor, y la instalación solo si me la pides.</p>
+          <p>Si contratas el servidor con un enlace que yo te comparta, el proveedor me da una comisión sin que a ti te cueste más. Te lo diré siempre que te mande uno.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Con esto ya cumplo con la ley?</summary>
+        <div>
+          <p>El sistema registra los datos que piden las disposiciones de la STPS, no permite alterar registros sin dejar rastro y genera los reportes en los formatos que se exigen. Cumplir también implica cosas que dependen de ti: avisar a tu personal, adecuar los contratos y capacitar a quien lo usa.</p>
+          <p>Esta página no es asesoría legal. Si tienes dudas sobre tu caso, consúltalo con tu abogado laboral o tu contador.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Quién puede ver la información de mi personal?</summary>
+        <div>
+          <p>Solo las personas a las que tú les des acceso. Los datos quedan en tu servidor; yo no tengo acceso a ellos. El sistema incluye el aviso de privacidad y pide a cada trabajador que lo acepte.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Usa reconocimiento facial o huella?</summary>
+        <div>
+          <p>No guarda datos biométricos. Si lo activas, cada registro se confirma con el desbloqueo del propio celular (huella, rostro o PIN) y esa información nunca sale del teléfono. También puedes pedir una foto al registrar, que se borra sola.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Qué pasa si se va la señal o la luz?</summary>
+        <div>
+          <p>El celular guarda el registro con la hora en que se hizo y lo envía en cuanto vuelve la conexión, hasta 7 días después. Queda marcado como registro sin conexión para que Recursos Humanos lo revise, como piden las disposiciones.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Y si el servidor se descompone?</summary>
+        <div>
+          <p>Cada noche el sistema hace un respaldo y, si lo configuras, envía una copia cifrada a un almacenamiento en la nube, como Backblaze o Cloudflare, que dan 10 GB gratis. La copia se cifra con una clave que solo conoce tu empresa, así que el proveedor no puede leerla.</p>
+          <p>Si pierdes el servidor, contratas otro, instalas el sistema y recuperas la última copia.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Necesito saber programar?</summary>
+        <div>
+          <p>No. La guía explica cómo instalarlo desde el panel del proveedor, sin escribir comandos. Y si te atoras, me escribes.</p>
+        </div>
+      </details>
+      <details>
+        <summary>¿Qué pasa si dejas de mantenerlo?</summary>
+        <div>
+          <p>El sistema sigue funcionando en tu servidor y tus datos siguen siendo tuyos. Como el código es abierto, cualquier programador puede seguir dándole mantenimiento.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="pie">
+  <div class="marco">
+    <div>
+      <a class="firma" href="#"><img src="icono.svg" alt="">Jornada Libre</a>
+      <p>Hecho en México por Ricardo De Sahagun. Código abierto con licencia MIT.</p>
+    </div>
+    <ul>
+      <li><a href="https://demo.jornadalibre.tech">Demo</a></li>
+      <li><a href="https://github.com/ricardodesahagun-droid/control-asistencia">Código en GitHub</a></li>
+      <li><a href="https://github.com/ricardodesahagun-droid/control-asistencia/blob/main/docs/INSTALACION.md">Guía de instalación</a></li>
+      <li><a href="https://wa.me/525653481370">WhatsApp: 56 5348 1370</a></li>
+    </ul>
+  </div>
+</footer>
+
+<script>
+  const t = document.querySelector('.tarjeta');
+  requestAnimationFrame(() => t.classList.add('lista'));
+</script>
+</body>
+</html>

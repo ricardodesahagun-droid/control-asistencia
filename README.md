@@ -70,7 +70,7 @@ Quedan exceptuados del registro electrónico, entre otros, el autotransporte, la
 | Registros inalterables | La base de datos rechaza cualquier modificación o borrado de registros y de la bitácora. Además, cada registro lleva un sello SHA-256 encadenado: si alguien manipula el archivo directamente, la verificación de integridad lo detecta. |
 | Reportes para la autoridad | Jornadas por día, resumen por trabajador (semanal, quincenal, mensual, horas ordinarias y extra), ficha individual imprimible con firmas, registros originales con ubicación y correcciones realizadas. Con los datos del patrón y la CURP y el puesto de cada trabajador. Exportables a Excel (CSV), JSON y PDF. |
 | Acuerdo trabajador–empresa | Antes de su primer registro, cada trabajador acepta el aviso de privacidad y el acuerdo sobre el mecanismo de registro. La aceptación queda guardada con fecha, IP y versión del documento, como evidencia de que ambas partes acordaron el mecanismo de registro. El valor probatorio dependerá de las disposiciones que emita la STPS: revíselo con su asesor. |
-| Respaldo | Respaldo automático diario con rotación, más respaldos manuales descargables. |
+| Respaldo | Respaldo automático diario con rotación, más respaldos manuales descargables. Copia cifrada opcional fuera del servidor (Backblaze B2, Cloudflare R2 o cualquier almacenamiento S3). |
 | Acceso por perfiles | Trabajador, Supervisor (solo sus centros), Recursos Humanos y Administrador. |
 
 ## Prueba rápida (5 minutos)
@@ -128,7 +128,8 @@ Vea la guía completa en [docs/INSTALACION.md](docs/INSTALACION.md): requisitos 
 | `npm start` | Inicia el sistema |
 | `npm run demo` | Carga datos de demostración (`-- --reiniciar` borra la base actual). Para una demostración pública que se reinicia sola, vea `MODO_DEMO` |
 | `npm run crear-admin -- <numero> "<Nombre>"` | Crea o recupera una cuenta de administrador desde el servidor |
-| `npm run respaldo` | Crea un respaldo inmediato en `data/respaldos/` |
+| `npm run respaldo` | Crea un respaldo inmediato en `data/respaldos/` (y lo envía cifrado fuera del servidor si está configurado) |
+| `npm run descifrar` | Descifra una copia `.db.gz.cifrado` descargada del almacenamiento externo |
 | `npm run verificar` | Comprueba que ningún registro haya sido alterado (también acepta la ruta de un respaldo) |
 | `npm test` | Ejecuta las pruebas automáticas |
 

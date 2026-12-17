@@ -2,6 +2,8 @@
 
 Esta guía es para la persona que instalará el sistema en la empresa (área de sistemas o un proveedor de confianza).
 
+¿Dudas con la instalación? Escriba por WhatsApp al [56 5348 1370](https://wa.me/525653481370).
+
 ## 1. Qué necesita
 
 - Un servidor o VPS con Linux (1 CPU, 1 GB de RAM y 10 GB de disco alcanzan para varios cientos de trabajadores), o una PC de la empresa que esté siempre encendida.
@@ -102,8 +104,8 @@ Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que nin
 
 - Se crea uno automático cada día (por defecto a las 03:00) y se conservan los últimos 30. Puede descargarlos desde *Bitácora y respaldo*.
 - Con Docker, para copiarlos al servidor: `docker compose cp app:/app/data/respaldos ./respaldos`. Sin Docker están en `data/respaldos/`.
-- **Copie los respaldos fuera del servidor** con regularidad (otro equipo, almacenamiento en la nube de la empresa). Un respaldo que vive en el mismo disco no protege contra la pérdida del servidor.
-- **Los respaldos no están cifrados** y contienen datos personales (nombres, CURP, domicilios de home office, ubicaciones de cada registro). Guárdelos cifrados (por ejemplo, en una unidad con BitLocker o en un archivo comprimido con contraseña) y no los envíe por correo ni mensajería.
+- **Un respaldo que vive en el mismo disco no protege contra la pérdida del servidor.** Configure la copia automática fuera del servidor (abajo).
+- **Los respaldos que descarga del sistema no están cifrados** y contienen datos personales (nombres, CURP, domicilios de home office, ubicaciones de cada registro). Guárdelos cifrados (por ejemplo, en una unidad con BitLocker o en un archivo comprimido con contraseña) y no los envíe por correo ni mensajería.
 - Al actualizar a una versión que cambia la estructura de la base de datos, el sistema guarda antes una copia llamada `antes-de-actualizar_….db` en la misma carpeta de respaldos.
 - Para restaurar, verifique antes el respaldo (la verificación lo abre en solo lectura y no lo modifica):
   - Sin Docker: `npm run verificar -- ruta/al/respaldo.db`
@@ -118,6 +120,39 @@ Además, en *Bitácora y respaldo* → *Verificar ahora* puede demostrar que nin
     docker compose run --rm --user root app sh -c "rm -f /app/data/asistencia.db-wal /app/data/asistencia.db-shm && chown node:node /app/data/asistencia.db"
     docker compose start app
     ```
+
+### Respaldo fuera del servidor
+
+Cada vez que se crea un respaldo, el sistema puede enviar una copia **cifrada** a un almacenamiento en la nube compatible con S3. El archivo se cifra en su servidor (AES-256-GCM) con una clave que solo conoce la empresa; el proveedor de almacenamiento no puede leerlo. Se conservan las 30 copias más recientes (cámbielo con `RESPALDOS_REMOTOS_CONSERVAR`).
+
+**1. Abra el almacenamiento.** Dos opciones con 10 GB gratis, suficientes para años de registros:
+
+- **Backblaze B2** (recomendado): cree una cuenta en [backblaze.com](https://www.backblaze.com/sign-up/cloud-storage). En **Buckets → Create a Bucket**, póngale un nombre único y déjelo **Private**. En los datos del bucket copie el **Endpoint** (por ejemplo, `s3.us-west-004.backblazeb2.com`). En **Lifecycle Settings** elija *Keep only the last version of the file*, para que las copias viejas se borren de verdad. Luego, en **Application Keys → Add a New Application Key**, dé acceso solo a ese bucket, con permiso *Read and Write*. Copie el **keyID** y la **applicationKey**: la segunda solo se muestra una vez.
+- **Cloudflare R2**: en el panel de Cloudflare, **R2 → Create bucket**. Luego **Manage API tokens → Create API token**, con permiso *Object Read & Write* solo para ese bucket. Copie el **Access Key ID**, el **Secret Access Key** y la dirección *S3 API* (`https://<cuenta>.r2.cloudflarestorage.com`).
+
+**2. Invente la clave de cifrado.** Una frase de al menos 12 caracteres, por ejemplo cuatro palabras al azar. **Guárdela en un lugar seguro fuera del servidor** (un gestor de contraseñas o en papel, en la caja fuerte): sin ella, las copias no se pueden recuperar, ni siquiera con ayuda del proveedor.
+
+**3. Agregue las variables.** En el panel de Hostinger, en el proyecto del **Administrador de Docker**, agregue estas variables de entorno; con la terminal, póngalas en el archivo `.env` junto a `docker-compose.yml`. Después vuelva a implementar el proyecto (o ejecute `docker compose up -d`); los datos se conservan.
+
+```
+RESPALDO_S3_URL=s3.us-west-004.backblazeb2.com
+RESPALDO_S3_BUCKET=nombre-de-su-bucket
+RESPALDO_S3_ACCESS_KEY=keyID o Access Key ID
+RESPALDO_S3_SECRET_KEY=applicationKey o Secret Access Key
+RESPALDO_CLAVE=la frase que inventó
+```
+
+La región se deduce de la dirección; si su proveedor la exige aparte, agregue `RESPALDO_S3_REGION`. Las copias quedan en la carpeta `jornada-libre/` del bucket (se cambia con `RESPALDO_S3_PREFIJO`).
+
+**4. Compruébelo.** En *Bitácora y respaldo*, dé clic en **Crear respaldo ahora**. El recuadro debe decir *Copia cifrada fuera del servidor: activa* y el archivo `asistencia_….db.gz.cifrado` debe aparecer en el bucket. Si algo falla, el recuadro muestra lo que respondió el almacenamiento. Cada envío, exitoso o no, queda en la bitácora.
+
+**Para recuperar una copia**, descárguela del bucket y descífrela. El resultado es un respaldo normal que se verifica y restaura como se explica arriba:
+
+- Sin Docker: `npm run descifrar -- asistencia_….db.gz.cifrado` (pide la clave).
+- Con Docker, en la carpeta donde descargó el archivo:
+  ```bash
+  docker run --rm -it --user root -v "$PWD:/x" ghcr.io/ricardodesahagun-droid/control-asistencia:1 node scripts/descifrar-respaldo.js /x/asistencia_….db.gz.cifrado
+  ```
 
 ## 8. Seguridad: recomendaciones
 

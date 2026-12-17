@@ -18,6 +18,15 @@ services:
       TZ: ${TZ:-America/Mexico_City}
       RESPALDO_HORA: ${RESPALDO_HORA:-03:00}
       RESPALDOS_CONSERVAR: ${RESPALDOS_CONSERVAR:-30}
+      # Copia cifrada de cada respaldo fuera del servidor (Backblaze B2, Cloudflare R2 u otro compatible con S3).
+      # Vea "Respaldo fuera del servidor" en docs/INSTALACION.md. Sin estas variables, los respaldos quedan solo aquí.
+      RESPALDO_S3_URL: ${RESPALDO_S3_URL:-}
+      RESPALDO_S3_BUCKET: ${RESPALDO_S3_BUCKET:-}
+      RESPALDO_S3_ACCESS_KEY: ${RESPALDO_S3_ACCESS_KEY:-}
+      RESPALDO_S3_SECRET_KEY: ${RESPALDO_S3_SECRET_KEY:-}
+      RESPALDO_S3_REGION: ${RESPALDO_S3_REGION:-}
+      RESPALDO_CLAVE: ${RESPALDO_CLAVE:-}
+      RESPALDOS_REMOTOS_CONSERVAR: ${RESPALDOS_REMOTOS_CONSERVAR:-30}
       # Solo para una demostración pública con datos ficticios que se reinician cada día. Nunca en una empresa real.
       MODO_DEMO: ${MODO_DEMO:-false}
     volumes:

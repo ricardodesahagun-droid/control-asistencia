@@ -8,7 +8,8 @@ import { registrarBitacora, verificarIntegridad } from '../seguridad.js';
 import { texto, numero, opcion, booleano, falla, ipDe } from '../http.js';
 import { esFecha, localAUtc, sumarDias, partesLocales } from '../services/tiempo.js';
 import { empresa } from './auth.js';
-import { crearRespaldo } from '../respaldo.js';
+import { crearRespaldo, enviarFuera } from '../respaldo.js';
+import { resumenRemoto } from '../respaldo-remoto.js';
 import { normalizarModalidades, borrarSelfiesVencidas } from './identidad.js';
 import { modoDemo } from '../demo.js';
 
@@ -115,11 +116,23 @@ r.get('/respaldos', requiere('admin'), (req, res) => {
   res.json(lista);
 });
 
-r.post('/respaldos', requiere('admin'), (req, res) => {
+r.get('/respaldos/remoto', requiere('admin'), (req, res) => {
+  res.json(resumenRemoto());
+});
+
+r.post('/respaldos', requiere('admin'), (req, res, next) => enviarManual(req, res).catch(next));
+
+async function enviarManual(req, res) {
   const archivo = crearRespaldo(bd());
   registrarBitacora(bd(), { actor: req.usuario, accion: 'crea_respaldo', detalle: { archivo: path.basename(archivo) }, ip: ipDe(req) });
-  res.status(201).json({ archivo: path.basename(archivo) });
-});
+  // Si hay almacenamiento externo, también se envía la copia cifrada; un fallo del envío no anula el respaldo local
+  let remoto = null;
+  try {
+    const r = await enviarFuera(bd(), archivo, req.usuario);
+    if (r) remoto = { enviado: true, archivo: r.archivo };
+  } catch (e) { remoto = { enviado: false, error: e.message }; }
+  res.status(201).json({ archivo: path.basename(archivo), remoto });
+}
 
 r.get('/respaldos/:archivo', requiere('admin'), (req, res) => {
   const nombre = req.params.archivo;

@@ -279,6 +279,8 @@ main { padding: 1.5rem; flex: 1; outline: none; }
 .error-carga { display: grid; justify-items: center; gap: .75rem; padding: 3rem 1rem; color: var(--rojo); text-align: center; }
 .banda-info { background: var(--ambar-f); border-left: 3px solid var(--ambar-vivo); padding: .75rem 1rem; border-radius: 4px; font-size: .9rem; margin: 0; }
 .banda-info p { margin: 0; }
+.banda-info p + p { margin-top: .5rem; }
+#remoto { margin: .75rem 0; }
 /* Registro sin conexión: aviso de estado y registros que el servidor no aceptó */
 #conexion { display: grid; gap: .5rem; width: 100%; }
 #conexion:empty { display: none; }
