@@ -502,3 +502,45 @@ test('horario flexible desde la API: no pide hora de entrada', async () => {
   const r2 = await admin.pedir(`/turnos/${r.cuerpo.id}`, { metodo: 'PUT', datos: { nombre: 'Ventas', flexible: false, horas: 9, tipo: 'semanal', dias: '1111100' } });
   assert.equal(r2.status, 400);
 });
+
+// ---------- Rol rotativo ----------
+test('rol rotativo: cada semana toma el turno que le toca, sin retardos falsos', () => {
+  const a = turnoDirecto('Matutino rol', '06:00', 8, 0, '1111100');
+  const b = turnoDirecto('Nocturno rol', '22:00', 8, 0, '1111100');
+  // Inicia un miércoles: cuenta desde el lunes de esa semana
+  const rol = Number(bd().prepare(`INSERT INTO turnos (nombre, hora_inicio, horas, tipo, dias, fecha_ciclo, rotacion, rotacion_semanas)
+    VALUES ('Rol planta', '00:00', 8, 'semanal', '1111100', '2026-12-02', ?, 1)`).run(JSON.stringify([a, b])).lastInsertRowid);
+  const emp = empleadoDirecto('RR1', rol);
+  marca(emp.id, 'entrada', '2026-11-30', '06:00'); marca(emp.id, 'salida', '2026-11-30', '14:00'); // semana 1: matutino
+  marca(emp.id, 'entrada', '2026-12-07', '22:00'); marca(emp.id, 'salida', '2026-12-08', '06:00'); // semana 2: nocturno
+  marca(emp.id, 'entrada', '2026-12-14', '06:05'); marca(emp.id, 'salida', '2026-12-14', '14:00'); // semana 3: matutino otra vez
+  const ahora = localAUtc('2026-12-20', '12:00', TZ);
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-23', hasta: '2026-12-14', ahora });
+  const dia = (f) => filas.find((x) => x.fecha === f);
+  assert.equal(dia('2026-11-23'), undefined, 'antes de que inicie la rotación no hay jornada programada');
+  assert.equal(dia('2026-11-30').turno, 'Rol planta: Matutino rol');
+  assert.equal(dia('2026-11-30').horario, '06:00 a 14:00');
+  assert.equal(dia('2026-11-30').retardo_min, 0);
+  assert.equal(dia('2026-12-07').turno, 'Rol planta: Nocturno rol');
+  assert.equal(dia('2026-12-07').horario, '22:00 a 06:00');
+  assert.equal(dia('2026-12-07').retardo_min, 0, 'entró a las 22:00 su semana de noche: no es retardo');
+  assert.equal(dia('2026-12-07').minutos, 480);
+  assert.equal(dia('2026-12-14').horario, '06:00 a 14:00');
+  assert.equal(dia('2026-12-14').retardo_min, 0, '5 min, dentro de la tolerancia');
+  assert.equal(dia('2026-12-01').estado, 'falta', 'el martes de la semana matutina sin registros es falta');
+});
+
+test('rol rotativo desde la API: valida los turnos que alterna', async () => {
+  const crear = (datos) => admin.pedir('/turnos', { metodo: 'POST', datos: { tipo: 'semanal', dias: '1111100', horas: 8, hora_inicio: '07:00', ...datos } });
+  const a = (await crear({ nombre: 'Día API' })).cuerpo.id;
+  const b = (await crear({ nombre: 'Noche API', hora_inicio: '22:00' })).cuerpo.id;
+  const rol = await crear({ nombre: 'Rol API', tipo: 'rol', rotacion: [a, b], rotacion_semanas: 2, fecha_ciclo: '2026-12-07', horas: undefined, hora_inicio: undefined });
+  assert.equal(rol.status, 201, JSON.stringify(rol.cuerpo));
+  const t = bd().prepare('SELECT * FROM turnos WHERE id = ?').get(rol.cuerpo.id);
+  assert.equal(t.rotacion, JSON.stringify([a, b]));
+  assert.equal(t.rotacion_semanas, 2);
+  assert.equal((await crear({ nombre: 'Rol corto', tipo: 'rol', rotacion: [a], fecha_ciclo: '2026-12-07' })).status, 400, 'un solo turno no es rol');
+  assert.equal((await crear({ nombre: 'Rol de roles', tipo: 'rol', rotacion: [a, rol.cuerpo.id], fecha_ciclo: '2026-12-07' })).status, 400);
+  const convertir = await admin.pedir(`/turnos/${a}`, { metodo: 'PUT', datos: { nombre: 'Día API', tipo: 'rol', rotacion: [b, b], fecha_ciclo: '2026-12-07', desde: hoyLocal(TZ) } });
+  assert.equal(convertir.status, 400, 'un turno que forma parte de un rol no puede convertirse en rol');
+});

@@ -22,6 +22,16 @@ export function limitesDelAnio(anio) {
   return { jornada_semanal_h: JORNADA_SEMANAL_H[a], extra_doble_h: EXTRA_DOBLE_H[a], extra_triple_h: EXTRA_TRIPLE_H };
 }
 
+/** Id del turno que toca en una fecha dentro de un rol rotativo (null antes de que inicie la rotación) */
+export function turnoDelRol(rol, fecha) {
+  const ids = JSON.parse(rol.rotacion || '[]');
+  if (!ids.length || !rol.fecha_ciclo) return null;
+  const lunesInicio = sumarDias(rol.fecha_ciclo, -diaSemana(rol.fecha_ciclo));
+  const semanas = diasEntre(lunesInicio, sumarDias(fecha, -diaSemana(fecha))) / 7;
+  if (semanas < 0) return null;
+  return ids[Math.floor(semanas / (rol.rotacion_semanas || 1)) % ids.length];
+}
+
 /** ¿El turno trabaja en la fecha local indicada? */
 export function turnoTrabajaEn(turno, fecha) {
   if (!turno) return false;
@@ -115,15 +125,24 @@ export function cargarProgramacion(db, ids) {
     : new Map();
   const bajas = ids.length ? agrupar(db.prepare(`SELECT * FROM bajas WHERE empleado_id IN (${marcas})`).all(...ids), 'empleado_id') : new Map();
 
-  function turnoDe(emp, fecha) {
-    const asig = asignaciones.get(emp.id);
-    const turnoId = asig?.length ? vigente(asig, fecha)?.turno_id ?? null : emp.turno_id;
+  /** Horario de un turno en una fecha, con su historial de cambios */
+  function horarioDe(turnoId, fecha) {
     const t = turnos.get(turnoId);
     if (!t) return null;
     const v = versiones.get(t.id) && vigente(versiones.get(t.id), fecha);
     if (!v) return t;
     const { id, turno_id, desde, creado_en, ...horario } = v;
     return { ...t, ...horario };
+  }
+  function turnoDe(emp, fecha) {
+    const asig = asignaciones.get(emp.id);
+    const turnoId = asig?.length ? vigente(asig, fecha)?.turno_id ?? null : emp.turno_id;
+    const t = horarioDe(turnoId, fecha);
+    if (!t?.rotacion) return t;
+    // Rol rotativo: el turno que toca esa semana (lunes a domingo), contando desde la semana en que inicia la rotación
+    const que = turnoDelRol(t, fecha);
+    const sub = que && horarioDe(que, fecha);
+    return sub ? { ...sub, nombre: `${t.nombre}: ${sub.nombre}`, rol: t.nombre } : null;
   }
   const deBajaEn = (emp, fecha) => (bajas.get(emp.id) || []).some((b) => b.ultimo_dia < fecha && (!b.reingreso || fecha < b.reingreso));
   return { turnoDe, deBajaEn };

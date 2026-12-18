@@ -24,6 +24,7 @@ const redondo = (h) => Math.round(h * 10) / 10;
 
 /** Avisos legales de un turno: más de la jornada semanal máxima (ahora o desde el 1 de enero) o más de 12 h en un día */
 export function avisosTurno(t) {
+  if (t.rotacion) return [];
   const porDia = (t.horas * 60 - (t.descanso_min || 0)) / 60;
   const semana = t.tipo === 'semanal'
     ? porDia * (t.dias.match(/1/g) || []).length
@@ -40,7 +41,12 @@ export function avisosTurno(t) {
   return avisos;
 }
 
-export function describirTurno(t) {
+export function describirTurno(t, turnos = []) {
+  if (t.rotacion) {
+    const nombres = JSON.parse(t.rotacion).map((id) => turnos.find((x) => x.id === id)?.nombre ?? '?');
+    const cada = t.rotacion_semanas === 1 ? 'cada semana' : `cada ${t.rotacion_semanas} semanas`;
+    return `Rol rotativo: ${nombres.join(' → ')}, cambia ${cada}, desde la semana del ${t.fecha_ciclo}`;
+  }
   const dias = t.tipo === 'semanal'
     ? (t.dias === '1111111' ? 'todos los días' : NOMBRE_DIAS.filter((_, i) => t.dias[i] === '1').join(', '))
     : `${t.dias_trabajo} día(s) de trabajo por ${t.dias_descanso} de descanso, desde ${t.fecha_ciclo}`;
@@ -66,8 +72,8 @@ export async function mostrar(raiz) {
           <button class="btn primario" data-nuevo>${ico('mas')}Agregar turno</button>
         </div>
         ${turnos.length ? html`<ul class="lista-simple">${turnos.map((t) => html`
-          <li class="${t.activo ? '' : 'inactivo'}"><div><b>${t.nombre}</b><small>${describirTurno(t)}</small>
-            <small class="tenue">${t.horas} h de jornada${t.descanso_min ? `, ${t.descanso_min} min de comida o descanso que no cuentan` : ''}, ${t.empleados} persona(s)${t.activo ? '' : ', inactivo'}</small>
+          <li class="${t.activo ? '' : 'inactivo'}"><div><b>${t.nombre}</b><small>${describirTurno(t, turnos)}</small>
+            <small class="tenue">${t.rotacion ? '' : `${t.horas} h de jornada${t.descanso_min ? `, ${t.descanso_min} min de comida o descanso que no cuentan` : ''}, `}${t.empleados} persona(s)${t.activo ? '' : ', inactivo'}</small>
             ${avisosTurno(t).map((a) => html`<small class="ambar-txt">${a}</small>`)}</div>
             <button class="btn-texto" data-editar="${t.id}">Editar</button></li>`)}</ul>`
           : vacio('Aún no hay turnos. Empiece con una plantilla.')}
@@ -78,6 +84,10 @@ export async function mostrar(raiz) {
 
   async function editar(t = null) {
     const v = t || { nombre: '', hora_inicio: '07:00', horas: 8, descanso_min: 0, tipo: 'semanal', dias: '1111100', dias_trabajo: 1, dias_descanso: 1, fecha_ciclo: hoyISO(), activo: 1 };
+    const tipo = v.rotacion ? 'rol' : v.tipo;
+    const rot = v.rotacion ? JSON.parse(v.rotacion) : [];
+    // Un rol alterna turnos normales (no otros roles); se muestran los activos y los que ya tiene aunque estén inactivos
+    const normales = turnos.filter((x) => !x.rotacion && x.id !== t?.id && (x.activo || rot.includes(x.id)));
     const r = await dialogo({
       titulo: t ? `Editar ${t.nombre}` : 'Nuevo turno',
       ancho: 'ancho',
@@ -85,6 +95,27 @@ export async function mostrar(raiz) {
         ${!t ? html`<div class="plantillas"><span class="tenue">Plantillas:</span>${PLANTILLAS.map((p, i) => html`<button type="button" class="chip-boton" data-plantilla="${i}">${p.nombre}</button>`)}</div>` : html`
           <p class="nota">Si cambia el horario, indique abajo desde qué día aplica. Los días anteriores se siguen calculando con el horario que tenían.</p>`}
         <label>Nombre <input name="nombre" required maxlength="80" value="${v.nombre}"></label>
+        <label>Tipo de programación
+          <select name="tipo" id="tipo-turno">
+            <option value="semanal" ${tipo === 'semanal' ? 'selected' : ''}>Días fijos de la semana</option>
+            <option value="ciclico" ${tipo === 'ciclico' ? 'selected' : ''}>Ciclo de días (por ejemplo 24x24 o 12x36)</option>
+            <option value="rol" ${tipo === 'rol' ? 'selected' : ''}>Rol rotativo: cambia de turno por semanas</option></select></label>
+        <fieldset data-rol ${tipo === 'rol' ? '' : 'disabled hidden'}>
+          <p class="nota">Alterna turnos que ya existen, en orden: por ejemplo una semana Matutino, otra Vespertino y otra Nocturno. Cada semana va de lunes a domingo
+            y toma los días y el horario del turno que le toca. Cree primero esos turnos y después el rol, y asígnele el rol a cada trabajador.
+            Para dos grupos que se turnan, cree dos roles con distinto orden.</p>
+          <div class="fila-campos">
+            ${[0, 1, 2, 3].map((i) => html`<label>${i + 1}.º turno <select name="rot${i}" ${i < 2 ? 'required' : ''}>
+              <option value="">${i < 2 ? 'Elija un turno' : '(ninguno)'}</option>
+              ${normales.map((n) => html`<option value="${n.id}" ${rot[i] === n.id ? 'selected' : ''}>${n.nombre}</option>`)}</select></label>`)}
+          </div>
+          <div class="fila-campos">
+            <label>Semanas en cada turno <input type="number" name="rotacion_semanas" min="1" max="8" required value="${v.rotacion_semanas || 1}"></label>
+            <label>El 1.er turno empieza la semana del <input type="date" name="fecha_rol" required value="${v.rotacion ? v.fecha_ciclo : hoyISO()}"></label>
+          </div>
+          ${normales.length < 2 ? html`<p class="ambar-txt">Primero cree al menos dos turnos normales para poder alternarlos.</p>` : ''}
+        </fieldset>
+        <fieldset data-horario ${tipo === 'rol' ? 'disabled hidden' : ''}>
         <label class="casilla"><input type="checkbox" name="flexible" id="turno-flexible" ${v.flexible ? 'checked' : ''}>
           Horario flexible: sin hora fija de entrada</label>
         <p class="nota">Para quien empieza a una hora distinta cada día (choferes, ventas, trabajo de campo). No se marcan retardos: todo lo registrado
@@ -97,21 +128,18 @@ export async function mostrar(raiz) {
         <label>Comida o descanso que no cuenta como jornada (minutos) <input type="number" name="descanso_min" min="0" max="240" step="5" value="${v.descanso_min || 0}">
           <small>Por ejemplo 60 para "de 9 a 6 con una hora de comida". Si el trabajador registra su salida y su regreso de comida, se usa lo registrado;
             si no, se descuenta este tiempo. Si la persona no puede salir del lugar durante su descanso, ese tiempo sí cuenta como jornada (art. 64 LFT): deje 0.</small></label>
-        <label>Tipo de programación
-          <select name="tipo" id="tipo-turno">
-            <option value="semanal" ${v.tipo === 'semanal' ? 'selected' : ''}>Días fijos de la semana</option>
-            <option value="ciclico" ${v.tipo === 'ciclico' ? 'selected' : ''}>Rotativo (por ejemplo 24x24 o 12x36)</option></select></label>
-        <fieldset class="dias-semana" data-semanal ${v.tipo === 'semanal' ? '' : 'hidden'}>
+        </fieldset>
+        <fieldset class="dias-semana" data-semanal ${tipo === 'semanal' ? '' : 'hidden'}>
           <legend>Días laborales</legend>
           ${DIAS.map((d, i) => html`<label title="${NOMBRE_DIAS[i]}"><input type="checkbox" name="d${i}" ${v.dias[i] === '1' ? 'checked' : ''}><span>${d}</span></label>`)}
         </fieldset>
-        <div class="fila-campos tres" data-ciclico ${v.tipo === 'ciclico' ? '' : 'hidden'}>
+        <div class="fila-campos tres" data-ciclico ${tipo === 'ciclico' ? '' : 'hidden'}>
           <label>Días de trabajo <input type="number" name="dias_trabajo" min="1" max="30" value="${v.dias_trabajo}"></label>
           <label>Días de descanso <input type="number" name="dias_descanso" min="0" max="30" value="${v.dias_descanso}"></label>
           <label>Primer día del ciclo <input type="date" name="fecha_ciclo" value="${v.fecha_ciclo || hoyISO()}"></label>
         </div>
-        <p class="nota" data-ciclico ${v.tipo === 'ciclico' ? '' : 'hidden'}>Para personal que alterna (por ejemplo 24x24), cree dos turnos con fechas de inicio distintas (grupo A y grupo B).</p>
-        ${t ? html`<label>El cambio de horario aplica desde <input type="date" name="desde" value="${hoyISO()}" max="${hoyISO()}" min="${hoyISO(-31)}"></label>` : ''}
+        <p class="nota" data-ciclico ${tipo === 'ciclico' ? '' : 'hidden'}>Para personal que alterna (por ejemplo 24x24), cree dos turnos con fechas de inicio distintas (grupo A y grupo B).</p>
+        ${t ? html`<label>El cambio de horario o de rol aplica desde <input type="date" name="desde" value="${hoyISO()}" max="${hoyISO()}" min="${hoyISO(-31)}"></label>` : ''}
         ${t ? html`<label>Estatus <select name="activo"><option value="1" ${t.activo ? 'selected' : ''}>Activo</option><option value="0" ${t.activo ? '' : 'selected'}>Inactivo</option></select></label>` : ''}`,
       acciones: [
         { texto: 'Cancelar', valor: 'null', clase: 'secundario' },
@@ -124,6 +152,11 @@ export async function mostrar(raiz) {
               dias_trabajo: Number(d.dias_trabajo), dias_descanso: Number(d.dias_descanso), fecha_ciclo: d.fecha_ciclo,
               activo: d.activo === undefined ? true : d.activo === '1',
             };
+            if (d.tipo === 'rol') {
+              datos.rotacion = [0, 1, 2, 3].map((i) => d[`rot${i}`]).filter(Boolean).map(Number);
+              datos.rotacion_semanas = Number(d.rotacion_semanas);
+              datos.fecha_ciclo = d.fecha_rol;
+            }
             try {
               if (t) await api(`/turnos/${t.id}`, { metodo: 'PUT', datos });
               else await api('/turnos', { metodo: 'POST', datos });
@@ -162,8 +195,11 @@ export async function mostrar(raiz) {
     }
     if (e.target.id !== 'tipo-turno') return;
     const f = e.target.form;
+    const rol = e.target.value === 'rol';
     f.querySelectorAll('[data-semanal]').forEach((x) => { x.hidden = e.target.value !== 'semanal'; });
     f.querySelectorAll('[data-ciclico]').forEach((x) => { x.hidden = e.target.value !== 'ciclico'; });
+    f.querySelectorAll('[data-rol]').forEach((x) => { x.hidden = !rol; x.disabled = !rol; });
+    f.querySelectorAll('[data-horario]').forEach((x) => { x.hidden = rol; x.disabled = rol; });
   };
   document.addEventListener('click', alClic);
   document.addEventListener('change', alCambio);
