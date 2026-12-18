@@ -1,7 +1,11 @@
-# Control de asistencia
+# Jornada Libre
+
+**Control de asistencia y registro electrónico de jornada, gratuito y de código abierto.**
 
 [![Pruebas](https://github.com/ricardodesahagun-droid/control-asistencia/actions/workflows/pruebas.yml/badge.svg)](https://github.com/ricardodesahagun-droid/control-asistencia/actions/workflows/pruebas.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+
+**[Página del proyecto](https://jornadalibre.tech)** · **[Pruébelo en línea](https://demo.jornadalibre.tech)** · **[Guía de instalación](docs/INSTALACION.md)**
 
 Sistema libre y gratuito para llevar el **registro electrónico de la jornada laboral** que exige el artículo 132, fracción XXXIV, de la Ley Federal del Trabajo (reforma publicada en el DOF el 1 de mayo de 2026), conforme a las [disposiciones de la STPS publicadas en el DOF el 16 de diciembre de 2026](https://dof.gob.mx/nota_detalle.php?codigo=5807804&fecha=16/12/2026).
 
@@ -100,6 +104,8 @@ Para probar el checado en la computadora, abra las herramientas de desarrollo de
 Para empezar con su propia empresa, borre la carpeta `data/` (o no ejecute `npm run demo`): al abrir el sistema verá la pantalla de configuración inicial.
 
 ### Demostración pública
+
+Puede probarla en **[demo.jornadalibre.tech](https://demo.jornadalibre.tech)**, sin instalar nada.
 
 Con la variable `MODO_DEMO=true` el sistema se vuelve una demostración abierta: crea la empresa de ejemplo al arrancar, la reinicia cada día a las 04:00 (hora del centro de México; se cambia con `DEMO_REINICIO`), va agregando en vivo las entradas y salidas del día y muestra en la pantalla de ingreso botones para entrar con un clic. Para que ningún visitante deje fuera a los demás, no se pueden cambiar contraseñas, bloquear cuentas, editar ni dar de baja las cuentas de ejemplo, ni cambiar el nombre, los documentos o el logotipo de la empresa. **Nunca la active en una empresa real: borra todos los datos cada día.**
 

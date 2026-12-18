@@ -47,6 +47,9 @@ function cliente() {
 before(async () => {
   reiniciarDemo();
   servidor = crearApp().listen(0);
+  // El cliente de prueba reutiliza conexiones: sin esto, a veces toma una que el servidor
+  // acaba de cerrar por inactividad y la prueba falla con ECONNRESET.
+  servidor.keepAliveTimeout = 60000;
   await new Promise((r) => servidor.once('listening', r));
   base = `http://127.0.0.1:${servidor.address().port}`;
 });
