@@ -28,7 +28,7 @@ r.get('/checar/estado', requiere(), (req, res) => {
   const modalidad = emp.modalidad;
   // Zona que el celular usa para mostrar si está dentro: su centro, su domicilio (home office) o ninguna (en ruta).
   const zona = modalidad === 'presencial' ? centro : modalidad === 'remoto' ? zonaDomicilio(emp) : null;
-  const turno = u.turno_id ? db.prepare('SELECT nombre, hora_inicio, horas FROM turnos WHERE id = ?').get(u.turno_id) : null;
+  const turno = u.turno_id ? db.prepare('SELECT nombre, flexible, hora_inicio, horas FROM turnos WHERE id = ?').get(u.turno_id) : null;
   const hoy = hoyLocal(e.zona_horaria);
   const recientes = db.prepare(`SELECT c.id, c.tipo, c.fecha_hora, c.dentro_geocerca, c.origen, c.lugar, c.contingencia, COALESCE(ce.nombre, CASE c.lugar WHEN 'ruta' THEN 'En ruta' WHEN 'domicilio' THEN 'Home office' END) AS centro
      FROM checadas c LEFT JOIN centros ce ON ce.id = c.centro_id WHERE c.empleado_id = ? ORDER BY c.fecha_hora DESC LIMIT 6`).all(u.id);

@@ -164,12 +164,15 @@ export function calcularJornadas(db, { empresa, empleados, desde: desdePedido, h
     const justDe = (f) => justificaciones.find((j) => j.empleado_id === emp.id && j.fecha_inicio <= f && j.fecha_fin >= f);
     // Fechas en las que ya trabajó su turno: otra jornada ese mismo día es tiempo extra completo
     const conTurnoTrabajado = new Set();
+    // Días laborales de un turno con horario flexible: no hay ventana fija; se toman todas las jornadas del día
+    const diasFlexibles = new Map();
 
     // 1) Días programados según el turno que tenía asignado ese día
     for (const fecha of fechas) {
       if (fecha < alta || prog.deBajaEn(emp, fecha)) continue;
       const turno = prog.turnoDe(emp, fecha);
       if (!turnoTrabajaEn(turno, fecha)) continue;
+      if (turno.flexible) { diasFlexibles.set(fecha, { turno, tramos: [] }); continue; }
       const inicio = localAUtc(fecha, turno.hora_inicio, tz);
       const fin = new Date(inicio.getTime() + turno.horas * H);
       // Todos los tramos que empiezan dentro del horario son parte de esa jornada (comida, turno partido).
@@ -197,8 +200,14 @@ export function calcularJornadas(db, { empresa, empleados, desde: desdePedido, h
     for (const g of grupos) {
       const fecha = partesLocales(ref(g[0]), tz).fecha;
       if (fecha < desde || fecha > hasta) continue;
+      if (diasFlexibles.has(fecha)) { diasFlexibles.get(fecha).tramos.push(...g); continue; }
       filas.push(construirFila({ emp, fecha, turno: prog.turnoDe(emp, fecha), inicio: null, fin: null, tramos: g, justificacion: justDe(fecha),
         tz, tolerancia, limiteMin, ahora, otraJornada: conTurnoTrabajado.has(fecha) }));
+    }
+    // 3) Horario flexible: todo lo registrado en el día laboral es su jornada (sin retardos); si no hay nada, falta al terminar el día
+    for (const [fecha, { turno, tramos }] of diasFlexibles) {
+      filas.push(construirFila({ emp, fecha, turno, inicio: null, fin: null, tramos, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora,
+        flexible: true }));
     }
   }
   aplicarLimitesSemanales(filas);
@@ -288,8 +297,10 @@ function vistaChecada(c, tz) {
   };
 }
 
-function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, tz, tolerancia, limiteMin, ahora, otraJornada = false }) {
-  const programado = Boolean(inicio);
+function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, tz, tolerancia, limiteMin, ahora, otraJornada = false, flexible = false }) {
+  const programado = Boolean(inicio) || flexible;
+  // Sin hora de entrada fija, la falta se marca hasta que termina el día
+  const finDia = flexible ? localAUtc(sumarDias(fecha, 1), '00:00', tz) : null;
   const vistas = tramos.map((j) => ({ entrada: vistaChecada(j.entrada, tz), salida: vistaChecada(j.salida, tz), sinSalida: Boolean(j.sinSalida) }));
   const primero = vistas[0];
   const ultimo = vistas[vistas.length - 1];
@@ -318,14 +329,14 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
     descansoProgramado = true;
     minutos = Math.max(0, minutos - turno.descanso_min);
   }
-  if (programado && entrada) {
+  if (inicio && entrada) {
     const tarde = minutoDe(entrada.utc) - minutoDe(inicio);
     if (tarde > tolerancia) { retardo = tarde; inc.push('retardo'); }
   }
   if (programado && !vistas.length) {
     if (justificacion) { inc.push(`justificada:${justificacion.tipo}`); estado = 'justificada'; }
-    else if (ahora < inicio) estado = 'pendiente';
-    else if (ahora - inicio > tolerancia * 60000) { inc.push('falta'); estado = 'falta'; }
+    else if (ahora < (inicio ?? finDia)) estado = 'pendiente';
+    else if (flexible || ahora - inicio > tolerancia * 60000) { inc.push('falta'); estado = 'falta'; }
     else estado = 'pendiente';
   }
   if (vistas.some((t) => !t.entrada)) inc.push('omision_entrada');
@@ -372,7 +383,8 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
     fecha,
     programado,
     turno: turno?.nombre ?? null,
-    horario: programado ? `${fmtHora(inicio)} a ${fmtHora(fin)}` : null,
+    horario: inicio ? `${fmtHora(inicio)} a ${fmtHora(fin)}` : flexible ? `flexible, ${turno.horas} h` : null,
+    flexible,
     entrada,
     salida,
     tramos: vistas.map(({ entrada: e, salida: s }) => ({ entrada: e, salida: s })),

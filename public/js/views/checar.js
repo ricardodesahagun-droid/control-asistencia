@@ -89,7 +89,7 @@ export async function mostrar(raiz, { estado }) {
         : c ? html`<b>${c.nombre}</b>${c.cliente ? html`<small>${c.cliente}</small>` : ''}` : html`<span class="tenue">Sin ${etiqueta.toLowerCase()} asignado</span>`;
     montar($('#contexto', raiz), html`
       <div>${ico('pin')}<span>${lugar}</span></div>
-      ${info.turno ? html`<div>${ico('calendario')}<span><b>${info.turno.nombre}</b><small>Inicia ${info.turno.hora_inicio}, ${info.turno.horas} h</small></span></div>` : ''}`);
+      ${info.turno ? html`<div>${ico('calendario')}<span><b>${info.turno.nombre}</b><small>${info.turno.flexible ? 'Horario flexible' : `Inicia ${info.turno.hora_inicio}`}, ${info.turno.horas} h</small></span></div>` : ''}`);
     raiz.querySelectorAll('[data-tipo]').forEach((b) => {
       b.setAttribute('aria-checked', String(b.dataset.tipo === tipo));
       b.classList.toggle('activo', b.dataset.tipo === tipo);

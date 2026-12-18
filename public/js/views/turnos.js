@@ -5,6 +5,7 @@ const DIAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const NOMBRE_DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
 const PLANTILLAS = [
+  { nombre: 'Flexible L a V', flexible: true, hora_inicio: '08:00', horas: 9, descanso_min: 60, tipo: 'semanal', dias: '1111100' },
   { nombre: 'Administrativo L a V', hora_inicio: '09:00', horas: 9, descanso_min: 60, tipo: 'semanal', dias: '1111100' },
   { nombre: 'Matutino L a S', hora_inicio: '07:00', horas: 8, tipo: 'semanal', dias: '1111110' },
   { nombre: 'Vespertino L a S', hora_inicio: '15:00', horas: 7.5, tipo: 'semanal', dias: '1111110' },
@@ -40,15 +41,16 @@ export function avisosTurno(t) {
 }
 
 export function describirTurno(t) {
+  const dias = t.tipo === 'semanal'
+    ? (t.dias === '1111111' ? 'todos los días' : NOMBRE_DIAS.filter((_, i) => t.dias[i] === '1').join(', '))
+    : `${t.dias_trabajo} día(s) de trabajo por ${t.dias_descanso} de descanso, desde ${t.fecha_ciclo}`;
+  if (t.flexible) return `Horario flexible, sin hora fija de entrada, ${dias}`;
   const fin = (() => {
     const [h, m] = t.hora_inicio.split(':').map(Number);
     const total = h * 60 + m + Math.round(t.horas * 60);
     const hh = String(Math.floor(total / 60) % 24).padStart(2, '0');
     return `${hh}:${String(total % 60).padStart(2, '0')}${total >= 1440 ? ' del día siguiente' : ''}`;
   })();
-  const dias = t.tipo === 'semanal'
-    ? (t.dias === '1111111' ? 'todos los días' : NOMBRE_DIAS.filter((_, i) => t.dias[i] === '1').join(', '))
-    : `${t.dias_trabajo} día(s) de trabajo por ${t.dias_descanso} de descanso, desde ${t.fecha_ciclo}`;
   return `${t.hora_inicio} a ${fin}, ${dias}`;
 }
 
@@ -83,10 +85,14 @@ export async function mostrar(raiz) {
         ${!t ? html`<div class="plantillas"><span class="tenue">Plantillas:</span>${PLANTILLAS.map((p, i) => html`<button type="button" class="chip-boton" data-plantilla="${i}">${p.nombre}</button>`)}</div>` : html`
           <p class="nota">Si cambia el horario, indique abajo desde qué día aplica. Los días anteriores se siguen calculando con el horario que tenían.</p>`}
         <label>Nombre <input name="nombre" required maxlength="80" value="${v.nombre}"></label>
+        <label class="casilla"><input type="checkbox" name="flexible" id="turno-flexible" ${v.flexible ? 'checked' : ''}>
+          Horario flexible: sin hora fija de entrada</label>
+        <p class="nota">Para quien empieza a una hora distinta cada día (choferes, ventas, trabajo de campo). No se marcan retardos: todo lo registrado
+          en un día laboral es su jornada, y lo que pase de la duración son horas extra. La falta se marca si termina el día sin ningún registro.</p>
         <div class="fila-campos">
-          <label>Hora de inicio <input type="time" name="hora_inicio" required value="${v.hora_inicio}"></label>
+          <label data-hora ${v.flexible ? 'hidden' : ''}>Hora de inicio <input type="time" name="hora_inicio" ${v.flexible ? '' : 'required'} value="${v.hora_inicio}"></label>
           <label>Duración (horas) <input type="number" name="horas" min="1" max="24" step="0.25" required value="${v.horas}">
-            <small>De la hora de entrada a la de salida.</small></label>
+            <small>De la hora de entrada a la de salida, incluida la comida.</small></label>
         </div>
         <label>Comida o descanso que no cuenta como jornada (minutos) <input type="number" name="descanso_min" min="0" max="240" step="5" value="${v.descanso_min || 0}">
           <small>Por ejemplo 60 para "de 9 a 6 con una hora de comida". Si el trabajador registra su salida y su regreso de comida, se usa lo registrado;
@@ -113,7 +119,7 @@ export async function mostrar(raiz) {
           texto: 'Guardar', valor: 'ok', clase: 'primario', enviar: true,
           alEnviar: async (d) => {
             const datos = {
-              nombre: d.nombre, hora_inicio: d.hora_inicio, horas: Number(d.horas), descanso_min: Number(d.descanso_min) || 0, tipo: d.tipo, desde: d.desde || undefined,
+              nombre: d.nombre, flexible: Boolean(d.flexible), hora_inicio: d.hora_inicio || undefined, horas: Number(d.horas), descanso_min: Number(d.descanso_min) || 0, tipo: d.tipo, desde: d.desde || undefined,
               dias: DIAS.map((_, i) => (d[`d${i}`] ? '1' : '0')).join(''),
               dias_trabajo: Number(d.dias_trabajo), dias_descanso: Number(d.dias_descanso), fecha_ciclo: d.fecha_ciclo,
               activo: d.activo === undefined ? true : d.activo === '1',
@@ -138,6 +144,8 @@ export async function mostrar(raiz) {
     const pl = PLANTILLAS[Number(p.dataset.plantilla)];
     f.nombre.value = pl.nombre;
     f.hora_inicio.value = pl.hora_inicio;
+    f.flexible.checked = Boolean(pl.flexible);
+    f.flexible.dispatchEvent(new Event('change', { bubbles: true }));
     f.horas.value = pl.horas;
     f.descanso_min.value = pl.descanso_min || 0;
     f.tipo.value = pl.tipo;
@@ -146,6 +154,12 @@ export async function mostrar(raiz) {
     f.tipo.dispatchEvent(new Event('change', { bubbles: true }));
   };
   const alCambio = (e) => {
+    if (e.target.id === 'turno-flexible') {
+      const f = e.target.form;
+      f.querySelector('[data-hora]').hidden = e.target.checked;
+      f.hora_inicio.required = !e.target.checked;
+      return;
+    }
     if (e.target.id !== 'tipo-turno') return;
     const f = e.target.form;
     f.querySelectorAll('[data-semanal]').forEach((x) => { x.hidden = e.target.value !== 'semanal'; });

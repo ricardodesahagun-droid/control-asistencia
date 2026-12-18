@@ -455,3 +455,50 @@ test('un RFC guardado con guiones no impide guardar la configuración', async ()
   assert.equal(bd().prepare('SELECT rfc FROM empresa').get().rfc, 'ABC010101XY1');
   bd().prepare('UPDATE empresa SET rfc = NULL').run();
 });
+
+// ---------- Horario flexible ----------
+test('horario flexible: sin retardos, todo lo del día es su jornada y la falta se marca al terminar el día', () => {
+  const turno = Number(bd().prepare(`INSERT INTO turnos (nombre, flexible, hora_inicio, horas, descanso_min, tipo, dias)
+    VALUES ('Chofer flexible', 1, '00:00', 10, 0, 'semanal', '1111100')`).run().lastInsertRowid);
+  const emp = empleadoDirecto('FX1', turno);
+  marca(emp.id, 'entrada', '2026-11-23', '05:00'); marca(emp.id, 'salida', '2026-11-23', '15:00'); // lunes, 10 h
+  marca(emp.id, 'entrada', '2026-11-24', '13:00'); marca(emp.id, 'salida', '2026-11-24', '23:30'); // martes, 10.5 h
+  // miércoles sin registros
+  marca(emp.id, 'entrada', '2026-11-26', '06:00'); marca(emp.id, 'salida', '2026-11-26', '10:00'); // jueves, dos tramos
+  marca(emp.id, 'entrada', '2026-11-26', '17:00'); marca(emp.id, 'salida', '2026-11-26', '23:00'); // separados 7 h
+  marca(emp.id, 'entrada', '2026-11-28', '08:00'); marca(emp.id, 'salida', '2026-11-28', '12:00'); // sábado (descanso)
+  const ahora = localAUtc('2026-11-27', '12:00', TZ); // los registros del sábado aún no existen a esta hora, pero el cálculo los ve
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-23', hasta: '2026-11-28', ahora });
+  const dia = (f) => filas.filter((x) => x.fecha === f);
+  const [lun] = dia('2026-11-23');
+  assert.equal(lun.programado, true);
+  assert.equal(lun.horario, 'flexible, 10 h');
+  assert.equal(lun.retardo_min, 0);
+  assert.ok(!lun.incidencias.includes('retardo'), 'entró a las 5:00 sin hora fija: no hay retardo');
+  assert.equal(lun.ordinarias_min, 600);
+  assert.equal(lun.extra_min, 0);
+  const [mar] = dia('2026-11-24');
+  assert.equal(mar.retardo_min, 0, 'entró a las 13:00: tampoco es retardo');
+  assert.equal(mar.extra_min, 30);
+  const [mie] = dia('2026-11-25');
+  assert.equal(mie.estado, 'falta');
+  assert.equal(dia('2026-11-26').length, 1, 'los dos tramos del jueves son un solo día');
+  assert.equal(dia('2026-11-26')[0].minutos, 600);
+  assert.equal(dia('2026-11-26')[0].extra_min, 0);
+  const [vie] = dia('2026-11-27');
+  assert.equal(vie.estado, 'pendiente', 'el viernes aún no termina: no es falta');
+  const [sab] = dia('2026-11-28');
+  assert.equal(sab.programado, false);
+  assert.ok(sab.incidencias.includes('descanso_laborado'));
+});
+
+test('horario flexible desde la API: no pide hora de entrada', async () => {
+  const r = await admin.pedir('/turnos', { metodo: 'POST', datos: { nombre: 'Ventas flexible', flexible: true, horas: 9, descanso_min: 60, tipo: 'semanal', dias: '1111100' } });
+  assert.equal(r.status, 201, JSON.stringify(r.cuerpo));
+  const t = bd().prepare('SELECT * FROM turnos WHERE id = ?').get(r.cuerpo.id);
+  assert.equal(t.flexible, 1);
+  assert.equal(t.hora_inicio, '00:00');
+  // Quitarle lo flexible sin dar hora de entrada no es válido
+  const r2 = await admin.pedir(`/turnos/${r.cuerpo.id}`, { metodo: 'PUT', datos: { nombre: 'Ventas', flexible: false, horas: 9, tipo: 'semanal', dias: '1111100' } });
+  assert.equal(r2.status, 400);
+});

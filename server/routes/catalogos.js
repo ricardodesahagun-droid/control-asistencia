@@ -258,7 +258,8 @@ r.get('/turnos', requiere('admin', 'rrhh', 'supervisor'), (req, res) => {
 function leerTurno(b) {
   const d = {
     nombre: texto(b.nombre, { requerido: true, max: 80, nombre: 'nombre' }),
-    hora_inicio: b.hora_inicio,
+    flexible: booleano(b.flexible) ? 1 : 0,
+    hora_inicio: booleano(b.flexible) && !b.hora_inicio ? '00:00' : b.hora_inicio,
     horas: numero(b.horas, { requerido: true, min: 1, max: 24, nombre: 'duración' }),
     descanso_min: numero(b.descanso_min ?? 0, { entero: true, min: 0, max: 240, nombre: 'tiempo de comida o descanso' }),
     tipo: opcion(b.tipo || 'semanal', ['semanal', 'ciclico'], { nombre: 'tipo' }),
@@ -275,16 +276,16 @@ function leerTurno(b) {
   return d;
 }
 
-const CAMPOS_HORARIO = ['hora_inicio', 'horas', 'descanso_min', 'tipo', 'dias', 'dias_trabajo', 'dias_descanso', 'fecha_ciclo'];
+const CAMPOS_HORARIO = ['flexible', 'hora_inicio', 'horas', 'descanso_min', 'tipo', 'dias', 'dias_trabajo', 'dias_descanso', 'fecha_ciclo'];
 
 /**
  * Guarda el horario nuevo de un turno con la fecha desde la que aplica. Los días anteriores se siguen calculando
  * con el horario que tenían. La primera vez, se guarda también el horario anterior como vigente desde siempre.
  */
 function guardarVersionTurno(db, antes, d, desde) {
-  const ins = db.prepare(`INSERT INTO turno_versiones (turno_id, desde, hora_inicio, horas, descanso_min, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo)
-    VALUES (:turno_id, :desde, :hora_inicio, :horas, :descanso_min, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo)
-    ON CONFLICT (turno_id, desde) DO UPDATE SET hora_inicio = excluded.hora_inicio, horas = excluded.horas, descanso_min = excluded.descanso_min,
+  const ins = db.prepare(`INSERT INTO turno_versiones (turno_id, desde, flexible, hora_inicio, horas, descanso_min, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo)
+    VALUES (:turno_id, :desde, :flexible, :hora_inicio, :horas, :descanso_min, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo)
+    ON CONFLICT (turno_id, desde) DO UPDATE SET flexible = excluded.flexible, hora_inicio = excluded.hora_inicio, horas = excluded.horas, descanso_min = excluded.descanso_min,
       tipo = excluded.tipo, dias = excluded.dias, dias_trabajo = excluded.dias_trabajo, dias_descanso = excluded.dias_descanso, fecha_ciclo = excluded.fecha_ciclo`);
   const horario = (t) => Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, t[k] ?? null]));
   const ultima = db.prepare('SELECT desde FROM turno_versiones WHERE turno_id = ? ORDER BY desde DESC LIMIT 1').get(antes.id);
@@ -297,8 +298,8 @@ r.post('/turnos', requiere('admin', 'rrhh'), (req, res) => {
   const db = bd();
   const d = leerTurno(req.body || {});
   const id = transaccion(db, () => {
-    const nuevo = Number(db.prepare(`INSERT INTO turnos (nombre, hora_inicio, horas, descanso_min, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo, activo)
-      VALUES (:nombre, :hora_inicio, :horas, :descanso_min, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo, :activo)`).run(d).lastInsertRowid);
+    const nuevo = Number(db.prepare(`INSERT INTO turnos (nombre, flexible, hora_inicio, horas, descanso_min, tipo, dias, dias_trabajo, dias_descanso, fecha_ciclo, activo)
+      VALUES (:nombre, :flexible, :hora_inicio, :horas, :descanso_min, :tipo, :dias, :dias_trabajo, :dias_descanso, :fecha_ciclo, :activo)`).run(d).lastInsertRowid);
     registrarBitacora(db, { actor: req.usuario, accion: 'alta_turno', entidad: 'turno', entidadId: nuevo, detalle: d, ip: ipDe(req) });
     return nuevo;
   });
@@ -312,12 +313,12 @@ r.put('/turnos/:id', requiere('admin', 'rrhh'), (req, res) => {
   if (!antes) falla(404, 'Turno no encontrado.');
   const d = leerTurno(req.body || {});
   // Solo cuentan los campos que usa el tipo de turno (un turno semanal ignora los del ciclo, y al revés)
-  const ignorar = d.tipo === 'ciclico' ? ['dias'] : ['dias_trabajo', 'dias_descanso', 'fecha_ciclo'];
+  const ignorar = [...(d.tipo === 'ciclico' ? ['dias'] : ['dias_trabajo', 'dias_descanso', 'fecha_ciclo']), ...(d.flexible && antes.flexible ? ['hora_inicio'] : [])];
   const horarioCambia = antes.tipo !== d.tipo || CAMPOS_HORARIO.some((k) => !ignorar.includes(k) && String(antes[k] ?? '') !== String(d[k] ?? ''));
   const desde = horarioCambia ? fechaCambio(req.body?.desde, 'del cambio de horario') : null;
   transaccion(db, () => {
     if (horarioCambia) guardarVersionTurno(db, antes, d, desde);
-    db.prepare(`UPDATE turnos SET nombre = :nombre, hora_inicio = :hora_inicio, horas = :horas, descanso_min = :descanso_min, tipo = :tipo, dias = :dias,
+    db.prepare(`UPDATE turnos SET nombre = :nombre, flexible = :flexible, hora_inicio = :hora_inicio, horas = :horas, descanso_min = :descanso_min, tipo = :tipo, dias = :dias,
       dias_trabajo = :dias_trabajo, dias_descanso = :dias_descanso, fecha_ciclo = :fecha_ciclo, activo = :activo WHERE id = :id`).run({ ...d, id });
     const cambios = {};
     for (const k of Object.keys(d)) if (antes[k] !== d[k]) cambios[k] = { antes: antes[k], despues: d[k] };

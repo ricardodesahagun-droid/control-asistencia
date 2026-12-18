@@ -39,6 +39,7 @@ const GUIAS = {
     acciones: [
       'Crear turnos de días fijos, por ejemplo de lunes a viernes de 9:00 a 18:00',
       'Crear turnos rotativos, como 24x24 o 12x36',
+      'Crear turnos de horario flexible, sin hora fija de entrada, para quien empieza a distinta hora cada día',
       'Indicar el tiempo de comida o descanso que no cuenta como jornada',
       'Cambiar un horario indicando desde qué día aplica',
     ],
