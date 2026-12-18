@@ -287,7 +287,9 @@ test('corrección: el original se conserva y nadie aprueba la suya', async () =>
   assert.equal(r.status, 200);
   const original = bd().prepare('SELECT fecha_hora FROM checadas WHERE id = ?').get(idChecada).fecha_hora;
   r = await admin.pedir('/reportes/modificaciones', {});
-  const mod = (await admin.pedir(`/reportes/modificaciones?desde=${hoy.fecha}&hasta=${hoy.fecha}`)).cuerpo.filas[0];
+  // "Hace una hora" puede ser ayer (entre las 0:00 y la 1:00): el periodo llega hasta hoy
+  const finPeriodo = partesLocales(new Date(), 'America/Mexico_City').fecha;
+  const mod = (await admin.pedir(`/reportes/modificaciones?desde=${hoy.fecha}&hasta=${finPeriodo}`)).cuerpo.filas[0];
   assert.equal(mod.valor_original, original, 'el valor original queda documentado');
   assert.equal(mod.estatus, 'aprobada');
   r = await admin.pedir(`/correcciones/${idCorr}/resolver`, { metodo: 'POST', datos: { aprobar: false, comentario: 'x' } });

@@ -44,7 +44,11 @@ const GUIAS = {
       'Indicar el tiempo de comida o descanso que no cuenta como jornada',
       'Cambiar un horario indicando desde qué día aplica',
     ],
-    saber: 'Al cambiar un horario, los días anteriores se siguen calculando con el horario que tenían: el historial no se reescribe.',
+    saber: [
+      'Al cambiar un horario, los días anteriores se siguen calculando con el horario que tenían: el historial no se reescribe.',
+      'Medio tiempo o pago por hora: cree un turno con la duración acordada (por ejemplo 4 h). Los reportes muestran las horas ordinarias de cada día y lo que pase de esa duración aparece como horas extra.',
+      'Esperar a disposición de la empresa (una carga, a un cliente, una instrucción) también es jornada (art. 58 LFT): el trabajador no debe marcar salida mientras espera. Solo el descanso en que puede irse del lugar se descuenta (art. 64).',
+    ],
   }),
   empleados: (c) => (gestiona(c.rol) ? {
     para: 'Todas las personas que usan el sistema: quienes registran su asistencia y quienes lo administran.',
@@ -82,7 +86,10 @@ const GUIAS = {
       'Ver a qué distancia está de su lugar de trabajo',
       'Registrar sin conexión, si la empresa lo permite: se envía sola al volver la señal',
     ],
-    saber: 'Ningún registro se puede borrar. Si se equivocó, pida una corrección en Mi historial; otra persona autorizada debe aprobarla.',
+    saber: [
+      'Ningún registro se puede borrar. Si se equivocó, pida una corrección en Mi historial; otra persona autorizada debe aprobarla.',
+      'Esperar a disposición de la empresa (una carga, a un cliente, una instrucción) también es jornada (art. 58 LFT): no marque su salida mientras espera.',
+    ],
   } : {
     para: 'Aquí marca su entrada al llegar y su salida al terminar.',
     acciones: [
@@ -91,7 +98,10 @@ const GUIAS = {
       'Si su empresa lo pide, confirmar con su huella, rostro o PIN, o tomarse una foto',
       'Si no hay señal, registrar de todos modos (si su empresa lo permite): se envía sola después',
     ],
-    saber: 'Si olvidó marcar o marcó mal, no se preocupe: en Mi historial puede pedir la corrección.',
+    saber: [
+      'Si olvidó marcar o marcó mal, no se preocupe: en Mi historial puede pedir la corrección.',
+      'Esperar a disposición de la empresa (una carga, a un cliente, una instrucción) también es jornada (art. 58 LFT): no marque su salida mientras espera. Marque salida solo cuando termine su día o cuando pueda irse a descansar.',
+    ],
   }),
   historial: () => ({
     para: 'Sus días de trabajo: a qué hora entró, a qué hora salió y cuántas horas sumó.',
@@ -263,7 +273,7 @@ export function mostrarGuia(ruta, { automatica = true } = {}) {
       <p>${g.para}</p>
       <h3>Qué puede hacer aquí</h3>
       <ul class="guia-lista">${g.acciones.map((a) => html`<li>${a}</li>`)}</ul>
-      <div class="guia-saber"><h3>Bueno saber</h3><p>${g.saber}</p></div>
+      <div class="guia-saber"><h3>Bueno saber</h3>${[g.saber].flat().map((s) => html`<p>${s}</p>`)}</div>
     </div>
     <footer class="guia-pie">
       ${siguiente ? html`
