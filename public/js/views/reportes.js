@@ -24,6 +24,12 @@ function periodo(p) {
   return null;
 }
 
+/** Horas extra (dobles y triples) y tiempo trabajado en día de descanso de una jornada */
+export function detalleExtra(x) {
+  return html`${x.descanso_laborado_min ? html`<small>día de descanso ${horas(x.descanso_laborado_min)}</small>` : ''}${x.extra_min
+    ? html`<small>extra ${horas(x.extra_min)}${x.extra_triples_min ? `, triples ${horas(x.extra_triples_min)}` : ''}</small>` : ''}`;
+}
+
 /** Tramos de una jornada con varias entradas y salidas (comida, turno partido) */
 export function detalleTramos(x, { conDescanso = true } = {}) {
   if (!x.tramos || x.tramos.length < 2) return x.descanso_programado ? html`<small class="tenue">comida según horario${conDescanso ? `: ${x.descanso_min} min` : ''}</small>` : '';
@@ -107,7 +113,7 @@ export async function mostrar(raiz, { estado }) {
           <td>${x.horario || html`<span class="tenue">—</span>`}</td>
           <td>${celdaHora(x.entrada)}${x.entrada?.centro ? html`<small>${x.entrada.centro}</small>` : ''}</td>
           <td>${celdaHora(x.salida)}${x.salida?.fecha && x.salida.fecha !== x.fecha ? html`<small>${fechaCorta(x.salida.fecha)}</small>` : ''}</td>
-          <td class="num">${horas(x.minutos)}${x.extra_min ? html`<small>extra ${horas(x.extra_min)}</small>` : ''}${detalleTramos(x)}</td>
+          <td class="num">${horas(x.minutos)}${detalleExtra(x)}${detalleTramos(x)}</td>
           <td>${etiquetaEstado(x.estado)}</td>
           <td><div class="chips">${x.incidencias.map(etiquetaInc)}</div></td>
           <td class="no-imprimir"><button class="btn-texto" data-corregir="${i}">Corregir</button></td>
@@ -123,8 +129,12 @@ export async function mostrar(raiz, { estado }) {
     const emp = empleados.find((e) => String(e.id) === f.empleado_id);
     const filas = d.filas.filter((x) => x.empleado_id === emp.id);
     const total = filas.reduce((s, x) => s + (x.minutos || 0), 0);
-    const extra = filas.reduce((s, x) => s + (x.extra_min || 0), 0);
-    const ordinarias = filas.reduce((s, x) => s + (x.ordinarias_min || 0), 0);
+    const suma = (campo) => filas.reduce((s, x) => s + (x[campo] || 0), 0);
+    const ordinarias = suma('ordinarias_min');
+    const dobles = suma('extra_dobles_min');
+    const triples = suma('extra_triples_min');
+    const descansoTrab = suma('descanso_laborado_min');
+    const domingos = new Set(filas.filter((x) => x.domingo).map((x) => x.fecha)).size;
     const p = d.patron || {};
     const cuenta = (i) => filas.filter((x) => x.incidencias.includes(i)).length;
     montar(res, html`
@@ -147,23 +157,28 @@ export async function mostrar(raiz, { estado }) {
         <div class="ficha-totales">
           <div><b class="num">${horas(total)}</b><span>tiempo trabajado</span></div>
           <div><b class="num">${horas(ordinarias)}</b><span>horas ordinarias</span></div>
-          <div><b class="num">${horas(extra)}</b><span>horas extra</span></div>
+          <div><b class="num">${horas(dobles)}</b><span>horas extra dobles</span></div>
+          <div><b class="num">${horas(triples)}</b><span>horas extra triples</span></div>
+          ${descansoTrab ? html`<div><b class="num">${horas(descansoTrab)}</b><span>en días de descanso</span></div>` : ''}
+          ${domingos ? html`<div><b class="num">${domingos}</b><span>domingos trabajados</span></div>` : ''}
           <div><b class="num">${new Set(filas.filter((x) => x.tramos?.length).map((x) => x.fecha)).size}</b><span>días trabajados</span></div>
           <div><b class="num">${cuenta('retardo')}</b><span>retardos</span></div>
           <div><b class="num">${cuenta('falta')}</b><span>faltas</span></div>
         </div>
         ${filas.length ? html`<div class="tabla-cont"><table class="tabla compacta ficha-tabla">
-          <thead><tr><th>Fecha</th><th>Horario asignado</th><th>Inicio registrado</th><th>Fin registrado</th><th>Descanso</th><th>Ordinarias</th><th>Extra</th><th>Incidencias</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Horario asignado</th><th>Inicio registrado</th><th>Fin registrado</th><th>Descanso</th><th>Ordinarias</th><th>Descanso trabajado</th><th>Extra dobles</th><th>Extra triples</th><th>Incidencias</th></tr></thead>
           <tbody>${filas.map((x) => html`<tr>
             <td>${fechaLarga(x.fecha)}</td><td>${x.horario || 'Sin programación'}</td>
             <td>${celdaHora(x.entrada)}</td>
             <td>${celdaHora(x.salida)}${x.salida?.fecha && x.salida.fecha !== x.fecha ? html`<small>${fechaCorta(x.salida.fecha)}</small>` : ''}</td>
             <td class="num">${x.descanso_min ? horas(x.descanso_min) : '—'}${detalleTramos(x, { conDescanso: false })}</td>
             <td class="num">${horas(x.ordinarias_min)}</td>
-            <td class="num">${x.extra_min ? horas(x.extra_min) : '—'}</td>
+            <td class="num">${x.descanso_laborado_min ? horas(x.descanso_laborado_min) : '—'}</td>
+            <td class="num">${x.extra_dobles_min ? horas(x.extra_dobles_min) : '—'}</td>
+            <td class="num">${x.extra_triples_min ? horas(x.extra_triples_min) : '—'}</td>
             <td>${x.incidencias.length ? x.incidencias.map((i) => (i.startsWith('justificada:') ? `Justificada (${nombreJustificacion(i.split(':')[1])})` : NOMBRES_INC[i])).join(', ') : 'Ninguna'}</td>
           </tr>`)}</tbody></table></div>` : vacio('Sin registros en el periodo.')}
-        <p class="ficha-nota">Horas ordinarias y extra según el horario asignado; el descanso (comida) no cuenta como jornada. Las horas tachadas son el valor original de un registro corregido. El detalle de cada corrección (quién la pidió, quién la autorizó y el motivo) está en el reporte de correcciones realizadas. Los registros originales no pueden borrarse ni modificarse.</p>
+        <p class="ficha-nota">Horas ordinarias y extra según el horario asignado; el descanso (comida) no cuenta como jornada. De las horas extra de cada semana (lunes a domingo), las primeras 9 se pagan dobles y las siguientes triples (art. 68 LFT). Las horas trabajadas en un día de descanso, hasta la duración de la jornada normal, se pagan aparte (art. 73) y lo que pasa de ahí cuenta como extra. Un domingo trabajado genera prima dominical (art. 71). Las horas tachadas son el valor original de un registro corregido. El detalle de cada corrección (quién la pidió, quién la autorizó y el motivo) está en el reporte de correcciones realizadas. Los registros originales no pueden borrarse ni modificarse.</p>
         <footer class="firmas"><div><span></span>Firma del trabajador</div><div><span></span>Firma de Recursos Humanos</div></footer>
       </article>`);
   }
@@ -171,11 +186,14 @@ export async function mostrar(raiz, { estado }) {
   function pintarResumen(d) {
     montar(res, html`${encabezadoImpresion(TIPOS.resumen)}
       ${d.resumen.length ? html`<div class="tabla-cont"><table class="tabla compacta">
-        <thead><tr><th>Trabajador</th><th>${etiqueta}</th><th>Días prog.</th><th>Días trab.</th><th>Trabajado</th><th>Ordinarias</th><th>Extra</th><th>Retardos</th><th>Faltas</th><th>Justif.</th><th>Omisiones</th><th>Fuera de zona</th><th>Excedidas</th></tr></thead>
+        <thead><tr><th>Trabajador</th><th>${etiqueta}</th><th>Días prog.</th><th>Días trab.</th><th>Trabajado</th><th>Ordinarias</th><th>Extra dobles</th><th>Extra triples</th><th>Días de descanso trab.</th><th>Domingos</th><th>Retardos</th><th>Faltas</th><th>Justif.</th><th>Omisiones</th><th>Fuera de zona</th><th>Excedidas</th></tr></thead>
         <tbody>${d.resumen.map((x) => html`<tr>
           <td><b>${x.nombre}</b><small>${x.numero}${x.puesto ? `, ${x.puesto}` : ''}</small></td><td>${x.centro || '—'}</td>
           <td class="num">${x.dias_programados}</td><td class="num">${x.dias_trabajados}</td><td class="num">${horas(x.minutos)}</td><td class="num">${horas(x.minutos_ordinarios)}</td>
-          <td class="num ${x.minutos_extra ? 'resalta' : ''}">${horas(x.minutos_extra)}</td>
+          <td class="num ${x.minutos_extra_dobles ? 'resalta' : ''}">${horas(x.minutos_extra_dobles)}</td>
+          <td class="num ${x.minutos_extra_triples ? 'resalta' : ''}">${horas(x.minutos_extra_triples)}</td>
+          <td class="num">${x.dias_descanso_trabajados}${x.minutos_descanso_trabajado ? html`<small>${horas(x.minutos_descanso_trabajado)}</small>` : ''}</td>
+          <td class="num">${x.domingos_trabajados}</td>
           <td class="num ${x.retardos ? 'ambar-txt' : ''}">${x.retardos}</td><td class="num ${x.faltas ? 'rojo-txt' : ''}">${x.faltas}</td>
           <td class="num">${x.justificadas}</td><td class="num ${x.omisiones ? 'rojo-txt' : ''}">${x.omisiones}</td>
           <td class="num ${x.fuera_zona ? 'ambar-txt' : ''}">${x.fuera_zona}</td><td class="num ${x.excedidas ? 'rojo-txt' : ''}">${x.excedidas}</td>

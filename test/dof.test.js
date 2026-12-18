@@ -103,6 +103,56 @@ test('comida registrada: una sola jornada con dos tramos, descanso y horas ordin
   assert.equal(x.estado, 'ok');
 });
 
+test('horas extra: las primeras 9 de la semana son dobles y las siguientes triples (art. 68)', () => {
+  const emp = empleadoDirecto('HX1', turnoDirecto('Chofer L a V', '09:00', 9, 60, '1111100'));
+  // Lunes 16 a viernes 20 de noviembre de 2026, de 9:00 a 21:00: 3 h extra cada día (15 h en la semana)
+  for (const f of ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20']) {
+    marca(emp.id, 'entrada', f, '09:00'); marca(emp.id, 'salida', f, '21:00');
+  }
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-16', hasta: '2026-11-20' });
+  assert.deepEqual(filas.map((f) => f.extra_min), [180, 180, 180, 180, 180]);
+  assert.deepEqual(filas.map((f) => f.extra_dobles_min), [180, 180, 180, 0, 0]);
+  assert.deepEqual(filas.map((f) => f.extra_triples_min), [0, 0, 0, 180, 180]);
+  // Un reporte que empieza a media semana toma en cuenta las horas extra de los días anteriores de esa semana
+  const [jueves] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-19', hasta: '2026-11-19' });
+  assert.equal(jueves.fecha, '2026-11-19');
+  assert.equal(jueves.extra_triples_min, 180);
+});
+
+test('domingo de descanso trabajado: no son horas ordinarias y genera prima dominical', () => {
+  const emp = empleadoDirecto('HX2', turnoDirecto('Chofer L a V b', '09:00', 9, 60, '1111100'));
+  marca(emp.id, 'entrada', '2026-11-22', '07:00'); marca(emp.id, 'salida', '2026-11-22', '19:00');
+  const [x] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-22', hasta: '2026-11-22' });
+  assert.equal(x.minutos, 660, '12 h menos 1 h de comida del horario');
+  assert.equal(x.descanso_laborado_min, 480, 'hasta la jornada normal (8 h) es descanso trabajado');
+  assert.equal(x.extra_min, 180, 'lo que pasa de la jornada normal es extra');
+  assert.equal(x.ordinarias_min, 0);
+  assert.equal(x.domingo, true);
+  assert.ok(x.incidencias.includes('descanso_laborado') && x.incidencias.includes('domingo'));
+  assert.ok(!x.incidencias.includes('no_programado'));
+});
+
+test('domingo dentro del turno: horas ordinarias, pero con prima dominical', () => {
+  const emp = empleadoDirecto('HX3', turnoDirecto('Fin de semana', '09:00', 8, 0, '0000011'));
+  marca(emp.id, 'entrada', '2026-11-22', '09:00'); marca(emp.id, 'salida', '2026-11-22', '17:00');
+  const [x] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-22', hasta: '2026-11-22' });
+  assert.equal(x.ordinarias_min, 480);
+  assert.equal(x.descanso_laborado_min, 0);
+  assert.equal(x.domingo, true);
+});
+
+test('segunda jornada el mismo día en que ya trabajó su turno: todo es tiempo extra', () => {
+  const emp = empleadoDirecto('HX4', turnoDirecto('Oficina 9 a 5', '09:00', 8, 0, '1111100'));
+  marca(emp.id, 'entrada', '2026-11-17', '09:00'); marca(emp.id, 'salida', '2026-11-17', '17:00');
+  marca(emp.id, 'entrada', '2026-11-17', '23:00'); marca(emp.id, 'salida', '2026-11-18', '01:00');
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-17', hasta: '2026-11-17' });
+  assert.equal(filas.length, 2);
+  const otra = filas.find((f) => !f.programado);
+  assert.equal(otra.extra_min, 120);
+  assert.equal(otra.ordinarias_min, 0);
+  assert.ok(otra.incidencias.includes('no_programado'));
+});
+
 test('comida no registrada: se descuenta la del horario; si se fue temprano, no', () => {
   const emp = empleadoDirecto('K2', turnoDirecto('Oficina 9 a 6 b', '09:00', 9, 60));
   marca(emp.id, 'entrada', '2026-11-04', '09:00'); marca(emp.id, 'salida', '2026-11-04', '18:00');

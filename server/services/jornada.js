@@ -5,6 +5,7 @@ const H = 3600000;
 const VENTANA_ANTES = 4 * H; // una entrada hasta 4 h antes del turno cuenta para ese turno
 const GRACIA_SALIDA = 2 * H; // tras el fin del turno se espera la salida máximo 2 h para marcar omisión
 const PAUSA_MAX = 5 * H; // sin turno programado, una salida y un regreso con menos de 5 h entre sí son la misma jornada (comida)
+const TOPE_DOBLES = 9 * 60; // art. 68 LFT: las horas extra que pasan de 9 a la semana se pagan al triple
 
 /** ¿El turno trabaja en la fecha local indicada? */
 export function turnoTrabajaEn(turno, fecha) {
@@ -117,9 +118,12 @@ export function cargarProgramacion(db, ids) {
  * Calcula el detalle diario por empleado. Una jornada puede tener varios tramos (salida a comer y regreso,
  * turno partido): se agrupan en una sola fila con el tiempo trabajado, el descanso y las horas ordinarias y extra.
  * @returns filas { empleado_id, fecha, programado, horario, entrada, salida, tramos[], minutos, descanso_min,
- *   ordinarias_min, extra_min, retardo_min, incidencias[], estado, ... }
+ *   ordinarias_min, extra_min, extra_dobles_min, extra_triples_min, descanso_laborado_min, domingo, retardo_min, incidencias[], estado, ... }
  */
-export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora = new Date() }) {
+export function calcularJornadas(db, { empresa, empleados, desde: desdePedido, hasta, ahora = new Date() }) {
+  // Las horas extra se separan en dobles y triples por semana (lunes a domingo): se calcula desde el lunes
+  // para saber cuántas llevaba la semana, y al final se devuelven solo las fechas pedidas.
+  const desde = sumarDias(desdePedido, -diaSemana(desdePedido));
   const tz = empresa.zona_horaria;
   const tolerancia = empresa.tolerancia_min;
   const limiteMin = empresa.limite_jornada_h * 60;
@@ -143,6 +147,8 @@ export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora =
     // No se esperan jornadas antes de la fecha de alta del trabajador ni mientras estuvo de baja
     const alta = emp.creado_en ? partesLocales(emp.creado_en, tz).fecha : '0000-01-01';
     const justDe = (f) => justificaciones.find((j) => j.empleado_id === emp.id && j.fecha_inicio <= f && j.fecha_fin >= f);
+    // Fechas en las que ya trabajó su turno: otra jornada ese mismo día es tiempo extra completo
+    const conTurnoTrabajado = new Set();
 
     // 1) Días programados según el turno que tenía asignado ese día
     for (const fecha of fechas) {
@@ -158,6 +164,7 @@ export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora =
       pares.forEach((j, i) => {
         if (!usadas.has(i) && ref(j) >= inicio - VENTANA_ANTES && ref(j) < limite(j)) { usadas.add(i); suyos.push(j); }
       });
+      if (suyos.length) conTurnoTrabajado.add(fecha);
       filas.push(construirFila({ emp, fecha, turno, inicio, fin, tramos: suyos, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
     }
     // 2) Jornadas fuera de su programación (descansos trabajados, personal sin turno, coberturas).
@@ -175,11 +182,32 @@ export function calcularJornadas(db, { empresa, empleados, desde, hasta, ahora =
     for (const g of grupos) {
       const fecha = partesLocales(ref(g[0]), tz).fecha;
       if (fecha < desde || fecha > hasta) continue;
-      filas.push(construirFila({ emp, fecha, turno: prog.turnoDe(emp, fecha), inicio: null, fin: null, tramos: g, justificacion: justDe(fecha), tz, tolerancia, limiteMin, ahora }));
+      filas.push(construirFila({ emp, fecha, turno: prog.turnoDe(emp, fecha), inicio: null, fin: null, tramos: g, justificacion: justDe(fecha),
+        tz, tolerancia, limiteMin, ahora, otraJornada: conTurnoTrabajado.has(fecha) }));
     }
   }
-  filas.sort((a, b) => (a.fecha === b.fecha ? a.empleado_nombre.localeCompare(b.empleado_nombre) : a.fecha < b.fecha ? -1 : 1));
-  return filas;
+  separarExtras(filas);
+  return filas
+    .filter((f) => f.fecha >= desdePedido)
+    .sort((a, b) => (a.fecha === b.fecha ? a.empleado_nombre.localeCompare(b.empleado_nombre) : a.fecha < b.fecha ? -1 : 1));
+}
+
+/**
+ * Art. 68 LFT: de las horas extra de cada semana (lunes a domingo), las primeras 9 se pagan dobles y las que pasan de 9, triples.
+ * Se reparten en orden: las primeras jornadas de la semana llenan las 9 dobles.
+ */
+function separarExtras(filas) {
+  const llevaba = new Map();
+  const orden = [...filas].sort((a, b) => (a.fecha === b.fecha
+    ? String(a.entrada?.utc ?? '').localeCompare(String(b.entrada?.utc ?? '')) : a.fecha < b.fecha ? -1 : 1));
+  for (const f of orden) {
+    const clave = `${f.empleado_id}|${sumarDias(f.fecha, -diaSemana(f.fecha))}`;
+    const antes = llevaba.get(clave) || 0;
+    const extra = f.extra_min || 0;
+    f.extra_dobles_min = Math.min(extra, Math.max(0, TOPE_DOBLES - antes));
+    f.extra_triples_min = extra - f.extra_dobles_min;
+    llevaba.set(clave, antes + extra);
+  }
 }
 
 function vistaChecada(c, tz) {
@@ -208,7 +236,7 @@ function vistaChecada(c, tz) {
   };
 }
 
-function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, tz, tolerancia, limiteMin, ahora }) {
+function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, tz, tolerancia, limiteMin, ahora, otraJornada = false }) {
   const programado = Boolean(inicio);
   const vistas = tramos.map((j) => ({ entrada: vistaChecada(j.entrada, tz), salida: vistaChecada(j.salida, tz), sinSalida: Boolean(j.sinSalida) }));
   const primero = vistas[0];
@@ -260,12 +288,23 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
   // Registro desde el celular sin ubicación (permitido cuando la empresa no exige la zona): se señala para revisarlo
   if (checadas.some((c) => c.origen === 'movil' && c.lat == null)) inc.push('sin_ubicacion');
   const ordinariasProgramadas = turno ? Math.max(0, Math.round(turno.horas * 60) - (turno.descanso_min || 0)) : null;
+  // Día de descanso según su turno (art. 73 LFT): si lo trabaja, se paga aparte; no son horas ordinarias.
+  const descansoSegunTurno = Boolean(turno) && !programado && !otraJornada && !turnoTrabajaEn(turno, fecha);
+  let descansoLaborado = 0;
   if (minutos != null && turno) {
-    extra = Math.max(0, minutos - ordinariasProgramadas);
+    if (programado) extra = Math.max(0, minutos - ordinariasProgramadas);
+    // Segunda jornada en un día en que ya trabajó su turno: todo es tiempo extra
+    else if (otraJornada) extra = minutos;
+    // Descanso trabajado: hasta la duración de su jornada normal es descanso trabajado; lo que pase de ahí, extra
+    else if (descansoSegunTurno) { descansoLaborado = Math.min(minutos, ordinariasProgramadas); extra = minutos - descansoLaborado; }
+    else extra = Math.max(0, minutos - ordinariasProgramadas);
     if (extra >= 30) inc.push('horas_extra');
   }
   if (minutos != null && minutos > limiteMin) inc.push('jornada_excedida');
-  if (!programado && vistas.length) inc.push('no_programado');
+  if (!programado && vistas.length) inc.push(descansoSegunTurno ? 'descanso_laborado' : 'no_programado');
+  // Art. 71 LFT: quien trabaja en domingo recibe prima dominical (25 % mínimo del salario de ese día)
+  const domingo = diaSemana(fecha) === 6 && vistas.length > 0;
+  if (domingo) inc.push('domingo');
   if (checadas.some((c) => c.corregida)) inc.push('corregida');
   if (checadas.some((c) => c.contingencia)) inc.push('contingencia');
   if (estado === 'ok' && inc.some((i) => ['falta', 'omision_entrada', 'omision_salida'].includes(i))) estado = 'incompleta';
@@ -288,7 +327,11 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
     minutos,
     descanso_min: vistas.length ? descanso : 0,
     descanso_programado: descansoProgramado,
-    ordinarias_min: minutos == null ? null : minutos - extra,
+    ordinarias_min: minutos == null ? null : minutos - extra - descansoLaborado,
+    descanso_laborado_min: descansoLaborado,
+    domingo,
+    extra_dobles_min: 0,
+    extra_triples_min: 0,
     retardo_min: retardo,
     extra_min: extra,
     incidencias: inc,

@@ -147,11 +147,12 @@ export const NOMBRES_INC = {
   retardo: 'Retardo', falta: 'Falta', omision_entrada: 'Sin entrada', omision_salida: 'Sin salida',
   fuera_geocerca: 'Fuera de zona', horas_extra: 'Horas extra', jornada_excedida: 'Jornada excedida',
   no_programado: 'No programado', corregida: 'Corregido', contingencia: 'Sin conexión',
-  sin_ubicacion: 'Sin ubicación',
+  sin_ubicacion: 'Sin ubicación', descanso_laborado: 'Descanso trabajado', domingo: 'Domingo',
 };
 const CLASE_INC = {
   retardo: 'ambar', falta: 'rojo', omision_entrada: 'rojo', omision_salida: 'rojo', fuera_geocerca: 'ambar',
   horas_extra: 'azul', jornada_excedida: 'rojo', no_programado: 'gris', corregida: 'violeta', sin_ubicacion: 'ambar',
+  descanso_laborado: 'azul', domingo: 'azul',
 };
 export const TIPOS_JUSTIFICACION = {
   permiso: 'Permiso', vacaciones: 'Vacaciones', incapacidad: 'Incapacidad', falta_justificada: 'Falta justificada',

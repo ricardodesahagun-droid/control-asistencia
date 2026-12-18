@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { html, montar, $, horas, fechaCorta, etiquetaInc, etiquetaEstado, celdaHora, hoyISO, vacio, ico } from '../ui.js';
 import { dialogoCorreccion, elegirCorreccion, ESTATUS_CORR, TIPO_CORR } from './comun.js';
+import { detalleExtra } from './reportes.js';
 
 // Cada entrada y salida de la jornada (puede haber varias: salida a comer y regreso, turno partido)
 const checadasDe = (f) => (f.tramos?.length ? f.tramos : [{ entrada: f.entrada, salida: f.salida }]);
@@ -13,6 +14,8 @@ export async function mostrar(raiz) {
     const d = await api('/mis-jornadas', { consulta: { desde, hasta } });
     const total = d.filas.reduce((s, f) => s + (f.minutos || 0), 0);
     const retardos = d.filas.filter((f) => f.incidencias.includes('retardo')).length;
+    const dobles = d.filas.reduce((s, f) => s + (f.extra_dobles_min || 0), 0);
+    const triples = d.filas.reduce((s, f) => s + (f.extra_triples_min || 0), 0);
     montar(raiz, html`
       <section class="pagina estrecha">
         <form class="filtros" id="filtros">
@@ -22,6 +25,8 @@ export async function mostrar(raiz) {
         </form>
         <div class="resumen-mini">
           <div><b class="num">${horas(total)}</b><small>registradas</small></div>
+          ${dobles ? html`<div><b class="num">${horas(dobles)}</b><small>extra dobles</small></div>` : ''}
+          ${triples ? html`<div><b class="num">${horas(triples)}</b><small>extra triples</small></div>` : ''}
           <div><b class="num">${new Set(d.filas.filter((f) => f.tramos?.length).map((f) => f.fecha)).size}</b><small>días trabajados</small></div>
           <div><b class="num">${retardos}</b><small>retardos</small></div>
         </div>
@@ -34,7 +39,7 @@ export async function mostrar(raiz) {
               <div><small>${k < todos.length - 1 ? 'Salida a descanso' : 'Salida'}</small>${celdaHora(t.salida)}</div>
               ${k === todos.length - 1 ? html`<div><small>Trabajado</small><b class="num">${horas(f.minutos)}</b>
                 ${f.descanso_min ? html`<small class="tenue">${f.descanso_programado ? 'comida según horario' : 'descanso'}: ${horas(f.descanso_min)}</small>` : ''}
-                ${f.extra_min ? html`<small class="tenue">extra: ${horas(f.extra_min)}</small>` : ''}</div>` : html`<div></div>`}
+                <span class="tenue">${detalleExtra(f)}</span></div>` : html`<div></div>`}
             </div>`)}
             ${f.incidencias.length ? html`<div class="chips">${f.incidencias.map(etiquetaInc)}</div>` : ''}
             ${f.tramos?.length || f.entrada || f.salida ? html`<div class="acciones-linea"><button class="btn-texto" data-corregir="${i}">${ico('editar')}Corregir este día</button></div>` : ''}

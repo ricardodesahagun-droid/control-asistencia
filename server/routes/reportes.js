@@ -26,7 +26,7 @@ const NOMBRES_INC = {
   retardo: 'Retardo', falta: 'Falta', omision_entrada: 'Omisión de entrada', omision_salida: 'Omisión de salida',
   fuera_geocerca: 'Fuera de zona', horas_extra: 'Horas extra', jornada_excedida: 'Jornada excedida',
   no_programado: 'Día no programado', corregida: 'Registro corregido', contingencia: 'Registro sin conexión',
-  sin_ubicacion: 'Registro sin ubicación',
+  sin_ubicacion: 'Registro sin ubicación', descanso_laborado: 'Descanso trabajado', domingo: 'Domingo trabajado (prima dominical)',
 };
 export const nombreIncidencia = (i) => (i.startsWith('justificada:') ? `Justificada (${i.split(':')[1].replace('_', ' ')})` : NOMBRES_INC[i] || i);
 
@@ -107,6 +107,8 @@ r.get('/reportes/jornadas', requiere(...STAFF), (req, res) => {
         tramos: f.tramos.map((t) => ({ entrada: local(t.entrada), salida: local(t.salida),
           sin_conexion: Boolean(t.entrada?.contingencia || t.salida?.contingencia) })),
         minutos_trabajados: f.minutos, minutos_ordinarios: f.ordinarias_min, minutos_extra: f.extra_min,
+        minutos_extra_dobles: f.extra_dobles_min, minutos_extra_triples: f.extra_triples_min,
+        minutos_descanso_trabajado: f.descanso_laborado_min, domingo_trabajado: f.domingo,
         minutos_descanso: f.descanso_min, descanso_segun_horario: f.descanso_programado, minutos_retardo: f.retardo_min,
         incidencias: f.incidencias.map(nombreIncidencia),
         entrada_original: f.entrada?.original ?? null, salida_original: f.salida?.original ?? null,
@@ -119,11 +121,12 @@ r.get('/reportes/jornadas', requiere(...STAFF), (req, res) => {
     return enviarCsv(res, `jornadas_${desde}_${hasta}`,
       ['Patrón', 'RFC o registro patronal', 'Fecha', 'No. empleado', 'Nombre', 'CURP', 'Puesto', 'Turno', 'Horario asignado',
         'Hora de inicio', 'Lugar de inicio', 'Hora de fin', 'Lugar de fin', 'Tramos registrados', 'Horas trabajadas', 'Horas ordinarias', 'Horas extra',
-        'Descanso (min)', 'Retardo (min)', 'Incidencias', 'Inicio original (si se corrigió)', 'Fin original (si se corrigió)'],
+        'Horas extra dobles', 'Horas extra triples', 'Descanso trabajado (horas)', 'Domingo', 'Descanso (min)', 'Retardo (min)', 'Incidencias', 'Inicio original (si se corrigió)', 'Fin original (si se corrigió)'],
       filas.map((f) => [e.nombre, pat, f.fecha, f.empleado_numero, f.empleado_nombre, f.curp, f.puesto, f.turno, f.horario,
         local(f.entrada), f.entrada?.centro, local(f.salida), f.salida?.centro,
         f.tramos.length > 1 ? f.tramos.map((t) => `${t.entrada?.hora ?? '¿?'}-${t.salida?.hora ?? '¿?'}`).join(' / ') : '',
         horasDecimal(f.minutos), horasDecimal(f.ordinarias_min), horasDecimal(f.extra_min),
+        horasDecimal(f.extra_dobles_min), horasDecimal(f.extra_triples_min), horasDecimal(f.descanso_laborado_min), f.domingo ? 'Sí' : '',
         f.descanso_min || '', f.retardo_min || '',
         f.incidencias.map(nombreIncidencia).join('; '), f.entrada?.original, f.salida?.original]));
   }
@@ -146,6 +149,11 @@ r.get('/reportes/resumen', requiere(...STAFF), (req, res) => {
       minutos: mias.reduce((s, f) => s + (f.minutos || 0), 0),
       minutos_ordinarios: mias.reduce((s, f) => s + (f.ordinarias_min || 0), 0),
       minutos_extra: mias.reduce((s, f) => s + (f.extra_min || 0), 0),
+      minutos_extra_dobles: mias.reduce((s, f) => s + (f.extra_dobles_min || 0), 0),
+      minutos_extra_triples: mias.reduce((s, f) => s + (f.extra_triples_min || 0), 0),
+      dias_descanso_trabajados: new Set(mias.filter((f) => f.descanso_laborado_min > 0).map((f) => f.fecha)).size,
+      minutos_descanso_trabajado: mias.reduce((s, f) => s + (f.descanso_laborado_min || 0), 0),
+      domingos_trabajados: new Set(mias.filter((f) => f.domingo).map((f) => f.fecha)).size,
       minutos_descanso: mias.reduce((s, f) => s + (f.descanso_min || 0), 0),
       retardos: cuenta('retardo'), minutos_retardo: mias.reduce((s, f) => s + (f.retardo_min || 0), 0),
       faltas: cuenta('falta'),
@@ -161,10 +169,13 @@ r.get('/reportes/resumen', requiere(...STAFF), (req, res) => {
     auditarExportacion(req, 'resumen', { empleados: resumen.length });
     return enviarCsv(res, `resumen_${desde}_${hasta}`,
       ['Patrón', 'RFC o registro patronal', 'No. empleado', 'Nombre', 'CURP', 'Puesto', 'Centro', 'Días programados', 'Días trabajados',
-        'Horas trabajadas', 'Horas ordinarias', 'Horas extra', 'Descanso (horas)', 'Retardos', 'Minutos de retardo', 'Faltas', 'Justificadas',
+        'Horas trabajadas', 'Horas ordinarias', 'Horas extra', 'Horas extra dobles', 'Horas extra triples',
+        'Días de descanso trabajados', 'Horas en días de descanso', 'Domingos trabajados', 'Descanso (horas)', 'Retardos', 'Minutos de retardo', 'Faltas', 'Justificadas',
         'Omisiones de checado', 'Registros fuera de zona', 'Jornadas excedidas', 'Registros corregidos', 'Jornadas con registros sin conexión'],
       resumen.map((x) => [e.nombre, idPatron(e), x.numero, x.nombre, x.curp, x.puesto, x.centro, x.dias_programados, x.dias_trabajados,
-        horasDecimal(x.minutos), horasDecimal(x.minutos_ordinarios), horasDecimal(x.minutos_extra), horasDecimal(x.minutos_descanso),
+        horasDecimal(x.minutos), horasDecimal(x.minutos_ordinarios), horasDecimal(x.minutos_extra),
+        horasDecimal(x.minutos_extra_dobles), horasDecimal(x.minutos_extra_triples),
+        x.dias_descanso_trabajados, horasDecimal(x.minutos_descanso_trabajado), x.domingos_trabajados, horasDecimal(x.minutos_descanso),
         x.retardos, x.minutos_retardo, x.faltas, x.justificadas, x.omisiones, x.fuera_zona, x.excedidas, x.corregidas, x.sin_conexion]));
   }
   res.json({ desde, hasta, resumen });
