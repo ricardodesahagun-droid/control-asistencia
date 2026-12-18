@@ -148,11 +148,12 @@ export const NOMBRES_INC = {
   fuera_geocerca: 'Fuera de zona', horas_extra: 'Horas extra', jornada_excedida: 'Jornada excedida',
   no_programado: 'No programado', corregida: 'Corregido', contingencia: 'Sin conexión',
   sin_ubicacion: 'Sin ubicación', descanso_laborado: 'Descanso trabajado', domingo: 'Domingo',
+  mas_12h: 'Más de 12 h', extra_mas_4h: 'Más de 4 h extra', extra_mas_4_dias: 'Extra en más de 4 días', extra_excede_semana: 'Pasa el máximo de extra',
 };
 const CLASE_INC = {
   retardo: 'ambar', falta: 'rojo', omision_entrada: 'rojo', omision_salida: 'rojo', fuera_geocerca: 'ambar',
   horas_extra: 'azul', jornada_excedida: 'rojo', no_programado: 'gris', corregida: 'violeta', sin_ubicacion: 'ambar',
-  descanso_laborado: 'azul', domingo: 'azul',
+  descanso_laborado: 'azul', domingo: 'azul', mas_12h: 'rojo', extra_mas_4h: 'rojo', extra_mas_4_dias: 'rojo', extra_excede_semana: 'rojo',
 };
 export const TIPOS_JUSTIFICACION = {
   permiso: 'Permiso', vacaciones: 'Vacaciones', incapacidad: 'Incapacidad', falta_justificada: 'Falta justificada',

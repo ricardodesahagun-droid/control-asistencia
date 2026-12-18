@@ -5,7 +5,22 @@ const H = 3600000;
 const VENTANA_ANTES = 4 * H; // una entrada hasta 4 h antes del turno cuenta para ese turno
 const GRACIA_SALIDA = 2 * H; // tras el fin del turno se espera la salida máximo 2 h para marcar omisión
 const PAUSA_MAX = 5 * H; // sin turno programado, una salida y un regreso con menos de 5 h entre sí son la misma jornada (comida)
-const TOPE_DOBLES = 9 * 60; // art. 68 LFT: las horas extra que pasan de 9 a la semana se pagan al triple
+
+// Reforma a la LFT, DOF 1 de mayo de 2026 (transitorios Segundo y Cuarto): la jornada ordinaria semanal máxima (art. 59)
+// y las horas extra semanales que se pagan al doble (art. 66) cambian cada 1 de enero hasta 2030.
+const JORNADA_SEMANAL_H = { 2026: 48, 2027: 46, 2028: 44, 2029: 42, 2030: 40 };
+const EXTRA_DOBLE_H = { 2026: 9, 2027: 9, 2028: 10, 2029: 11, 2030: 12 };
+const EXTRA_TRIPLE_H = 4; // art. 68: lo que pasa del tope del art. 66, máximo 4 h a la semana, se paga al triple
+const MAX_DIA_MIN = 12 * 60; // art. 68: jornada ordinaria más extraordinaria, nunca más de 12 h diarias
+const MAX_EXTRA_DIA_MIN = 4 * 60; // art. 66: hasta 4 h extra al día...
+const MAX_DIAS_EXTRA = 4; // ...en un máximo de 4 días a la semana
+const MIN_EXTRA = 30; // a partir de 30 minutos se señala la jornada con horas extra
+
+/** Límites legales del año (antes de 2026 rigen los mismos que en 2026: 48 h y 9 h dobles) */
+export function limitesDelAnio(anio) {
+  const a = Math.min(2030, Math.max(2026, anio));
+  return { jornada_semanal_h: JORNADA_SEMANAL_H[a], extra_doble_h: EXTRA_DOBLE_H[a], extra_triple_h: EXTRA_TRIPLE_H };
+}
 
 /** ¿El turno trabaja en la fecha local indicada? */
 export function turnoTrabajaEn(turno, fecha) {
@@ -118,7 +133,7 @@ export function cargarProgramacion(db, ids) {
  * Calcula el detalle diario por empleado. Una jornada puede tener varios tramos (salida a comer y regreso,
  * turno partido): se agrupan en una sola fila con el tiempo trabajado, el descanso y las horas ordinarias y extra.
  * @returns filas { empleado_id, fecha, programado, horario, entrada, salida, tramos[], minutos, descanso_min,
- *   ordinarias_min, extra_min, extra_dobles_min, extra_triples_min, descanso_laborado_min, domingo, retardo_min, incidencias[], estado, ... }
+ *   ordinarias_min, extra_min, extra_dobles_min, extra_triples_min, extra_semanal_min, extra_fuera_ley_min, descanso_laborado_min, domingo, retardo_min, incidencias[], estado, ... }
  */
 export function calcularJornadas(db, { empresa, empleados, desde: desdePedido, hasta, ahora = new Date() }) {
   // Las horas extra se separan en dobles y triples por semana (lunes a domingo): se calcula desde el lunes
@@ -186,27 +201,64 @@ export function calcularJornadas(db, { empresa, empleados, desde: desdePedido, h
         tz, tolerancia, limiteMin, ahora, otraJornada: conTurnoTrabajado.has(fecha) }));
     }
   }
-  separarExtras(filas);
+  aplicarLimitesSemanales(filas);
   return filas
     .filter((f) => f.fecha >= desdePedido)
     .sort((a, b) => (a.fecha === b.fecha ? a.empleado_nombre.localeCompare(b.empleado_nombre) : a.fecha < b.fecha ? -1 : 1));
 }
 
 /**
- * Art. 68 LFT: de las horas extra de cada semana (lunes a domingo), las primeras 9 se pagan dobles y las que pasan de 9, triples.
- * Se reparten en orden: las primeras jornadas de la semana llenan las 9 dobles.
+ * Límites semanales de la LFT, por trabajador y semana (lunes a domingo), recorriendo sus jornadas en orden.
+ * Una semana que cruza el año usa los límites del año en que termina (los nuevos, más favorables al trabajador).
+ * 1) Art. 59: las horas ordinarias que pasan de la jornada semanal máxima del año se cuentan como extra.
+ * 2) Arts. 66 y 68: de las horas extra de la semana, las primeras (9 en 2026 y 2027, hasta 12 en 2030) son dobles y las
+ *    siguientes triples; lo que pasa de 4 h triples excede el máximo legal (se paga, pero no estaba permitido).
+ * 3) Se señalan los días de más de 12 h, con más de 4 h extra y las horas extra en más de 4 días de la semana.
  */
-function separarExtras(filas) {
-  const llevaba = new Map();
+function aplicarLimitesSemanales(filas) {
+  const semanas = new Map();
   const orden = [...filas].sort((a, b) => (a.fecha === b.fecha
     ? String(a.entrada?.utc ?? '').localeCompare(String(b.entrada?.utc ?? '')) : a.fecha < b.fecha ? -1 : 1));
+  const marcar = (f, i) => { if (!f.incidencias.includes(i)) f.incidencias.push(i); };
   for (const f of orden) {
-    const clave = `${f.empleado_id}|${sumarDias(f.fecha, -diaSemana(f.fecha))}`;
-    const antes = llevaba.get(clave) || 0;
+    const lunes = sumarDias(f.fecha, -diaSemana(f.fecha));
+    const clave = `${f.empleado_id}|${lunes}`;
+    let s = semanas.get(clave);
+    if (!s) {
+      s = { lim: limitesDelAnio(Number(sumarDias(lunes, 6).slice(0, 4))), ord: 0, extra: 0, porDia: new Map(), diasExtra: new Set() };
+      semanas.set(clave, s);
+    }
+    const topeOrd = s.lim.jornada_semanal_h * 60;
+    const topeDobles = s.lim.extra_doble_h * 60;
+    const topeLegal = topeDobles + s.lim.extra_triple_h * 60;
+
+    const ord = f.ordinarias_min || 0;
+    const exceso = Math.max(0, Math.min(ord, s.ord + ord - topeOrd));
+    if (exceso) {
+      f.ordinarias_min = ord - exceso;
+      f.extra_min = (f.extra_min || 0) + exceso;
+      f.extra_semanal_min = exceso;
+      if (f.extra_min >= MIN_EXTRA) marcar(f, 'horas_extra');
+    }
+    s.ord += ord - exceso;
+
     const extra = f.extra_min || 0;
-    f.extra_dobles_min = Math.min(extra, Math.max(0, TOPE_DOBLES - antes));
+    f.extra_dobles_min = Math.min(extra, Math.max(0, topeDobles - s.extra));
     f.extra_triples_min = extra - f.extra_dobles_min;
-    llevaba.set(clave, antes + extra);
+    f.extra_fuera_ley_min = Math.min(extra, Math.max(0, s.extra + extra - topeLegal));
+    s.extra += extra;
+    if (f.extra_fuera_ley_min) marcar(f, 'extra_excede_semana');
+
+    if (f.minutos != null) {
+      const delDia = (s.porDia.get(f.fecha) || 0) + f.minutos;
+      s.porDia.set(f.fecha, delDia);
+      if (delDia > MAX_DIA_MIN) marcar(f, 'mas_12h');
+    }
+    if (extra > MAX_EXTRA_DIA_MIN) marcar(f, 'extra_mas_4h');
+    if (extra >= MIN_EXTRA) {
+      s.diasExtra.add(f.fecha);
+      if (s.diasExtra.size > MAX_DIAS_EXTRA) marcar(f, 'extra_mas_4_dias');
+    }
   }
 }
 
@@ -298,7 +350,7 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
     // Descanso trabajado: hasta la duración de su jornada normal es descanso trabajado; lo que pase de ahí, extra
     else if (descansoSegunTurno) { descansoLaborado = Math.min(minutos, ordinariasProgramadas); extra = minutos - descansoLaborado; }
     else extra = Math.max(0, minutos - ordinariasProgramadas);
-    if (extra >= 30) inc.push('horas_extra');
+    if (extra >= MIN_EXTRA) inc.push('horas_extra');
   }
   if (minutos != null && minutos > limiteMin) inc.push('jornada_excedida');
   if (!programado && vistas.length) inc.push(descansoSegunTurno ? 'descanso_laborado' : 'no_programado');
@@ -332,6 +384,8 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
     domingo,
     extra_dobles_min: 0,
     extra_triples_min: 0,
+    extra_semanal_min: 0,
+    extra_fuera_ley_min: 0,
     retardo_min: retardo,
     extra_min: extra,
     incidencias: inc,

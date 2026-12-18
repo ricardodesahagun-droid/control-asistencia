@@ -16,6 +16,29 @@ const PLANTILLAS = [
   { nombre: '12x36', hora_inicio: '07:00', horas: 12, tipo: 'ciclico', dias_trabajo: 1, dias_descanso: 1 },
 ];
 
+// Jornada ordinaria semanal máxima por año (art. 59 LFT y transitorio Segundo del decreto del 1 de mayo de 2026)
+const JORNADA_SEMANAL_H = { 2026: 48, 2027: 46, 2028: 44, 2029: 42, 2030: 40 };
+const maximoDelAnio = (a) => JORNADA_SEMANAL_H[Math.min(2030, Math.max(2026, a))];
+const redondo = (h) => Math.round(h * 10) / 10;
+
+/** Avisos legales de un turno: más de la jornada semanal máxima (ahora o desde el 1 de enero) o más de 12 h en un día */
+export function avisosTurno(t) {
+  const porDia = (t.horas * 60 - (t.descanso_min || 0)) / 60;
+  const semana = t.tipo === 'semanal'
+    ? porDia * (t.dias.match(/1/g) || []).length
+    : porDia * (t.dias_trabajo / (t.dias_trabajo + t.dias_descanso)) * 7;
+  const anio = new Date().getFullYear();
+  const avisos = [];
+  if (porDia > 12) avisos.push(`Más de 12 h de trabajo al día: la ley no lo permite ni con horas extra (art. 68).`);
+  const tipoSemana = t.tipo === 'semanal' ? '' : ' en promedio';
+  if (semana > maximoDelAnio(anio)) {
+    avisos.push(`Suma ${redondo(semana)} h a la semana${tipoSemana}; el máximo en ${anio} es ${maximoDelAnio(anio)} h: lo que pase se cuenta como extra.`);
+  } else if (semana > maximoDelAnio(anio + 1)) {
+    avisos.push(`Suma ${redondo(semana)} h a la semana${tipoSemana}; desde el 1 de enero de ${anio + 1} el máximo es ${maximoDelAnio(anio + 1)} h: lo que pase se contará como extra.`);
+  }
+  return avisos;
+}
+
 export function describirTurno(t) {
   const fin = (() => {
     const [h, m] = t.hora_inicio.split(':').map(Number);
@@ -42,7 +65,8 @@ export async function mostrar(raiz) {
         </div>
         ${turnos.length ? html`<ul class="lista-simple">${turnos.map((t) => html`
           <li class="${t.activo ? '' : 'inactivo'}"><div><b>${t.nombre}</b><small>${describirTurno(t)}</small>
-            <small class="tenue">${t.horas} h de jornada${t.descanso_min ? `, ${t.descanso_min} min de comida o descanso que no cuentan` : ''}, ${t.empleados} persona(s)${t.activo ? '' : ', inactivo'}</small></div>
+            <small class="tenue">${t.horas} h de jornada${t.descanso_min ? `, ${t.descanso_min} min de comida o descanso que no cuentan` : ''}, ${t.empleados} persona(s)${t.activo ? '' : ', inactivo'}</small>
+            ${avisosTurno(t).map((a) => html`<small class="ambar-txt">${a}</small>`)}</div>
             <button class="btn-texto" data-editar="${t.id}">Editar</button></li>`)}</ul>`
           : vacio('Aún no hay turnos. Empiece con una plantilla.')}
       </section>`);

@@ -113,10 +113,54 @@ test('horas extra: las primeras 9 de la semana son dobles y las siguientes tripl
   assert.deepEqual(filas.map((f) => f.extra_min), [180, 180, 180, 180, 180]);
   assert.deepEqual(filas.map((f) => f.extra_dobles_min), [180, 180, 180, 0, 0]);
   assert.deepEqual(filas.map((f) => f.extra_triples_min), [0, 0, 0, 180, 180]);
+  // 2026: 9 h dobles y hasta 4 triples (13 h); las 2 h restantes del viernes pasan el máximo legal
+  assert.deepEqual(filas.map((f) => f.extra_fuera_ley_min), [0, 0, 0, 0, 120]);
+  assert.ok(filas[4].incidencias.includes('extra_excede_semana'));
+  assert.ok(filas[4].incidencias.includes('extra_mas_4_dias'), 'quinto día de la semana con horas extra');
+  assert.ok(!filas[3].incidencias.includes('extra_mas_4_dias'));
   // Un reporte que empieza a media semana toma en cuenta las horas extra de los días anteriores de esa semana
   const [jueves] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-19', hasta: '2026-11-19' });
   assert.equal(jueves.fecha, '2026-11-19');
   assert.equal(jueves.extra_triples_min, 180);
+});
+
+test('2027: lo que pasa de 46 h ordinarias a la semana cuenta como extra (art. 59 y transitorio Segundo)', () => {
+  const emp = empleadoDirecto('RF1', turnoDirecto('L a S 8 h', '08:00', 8, 0, '1111110'));
+  const dias = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16'];
+  for (const f of dias) { marca(emp.id, 'entrada', f, '08:00'); marca(emp.id, 'salida', f, '16:00'); }
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: dias[0], hasta: dias[5] });
+  assert.deepEqual(filas.map((f) => f.ordinarias_min), [480, 480, 480, 480, 480, 360]);
+  assert.equal(filas[5].extra_min, 120);
+  assert.equal(filas[5].extra_semanal_min, 120);
+  assert.equal(filas[5].extra_dobles_min, 120);
+  assert.ok(filas[5].incidencias.includes('horas_extra'));
+});
+
+test('semana que cruza el año: usa los límites del año en que termina', () => {
+  const emp = empleadoDirecto('RF2', turnoDirecto('L a S 8 h b', '08:00', 8, 0, '1111110'));
+  const dias = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'];
+  for (const f of dias) { marca(emp.id, 'entrada', f, '08:00'); marca(emp.id, 'salida', f, '16:00'); }
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: dias[0], hasta: dias[5] });
+  assert.equal(filas[5].extra_semanal_min, 120, '48 h contra el máximo de 46 h de 2027');
+});
+
+test('2028: 10 h extra dobles a la semana (transitorio Cuarto)', () => {
+  const emp = empleadoDirecto('RF3', turnoDirecto('L a V 8 h', '08:00', 8, 0, '1111100'));
+  const dias = ['2028-01-10', '2028-01-11', '2028-01-12', '2028-01-13'];
+  for (const f of dias) { marca(emp.id, 'entrada', f, '08:00'); marca(emp.id, 'salida', f, '19:00'); }
+  const filas = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: dias[0], hasta: dias[3] });
+  assert.equal(filas.reduce((s, f) => s + f.extra_dobles_min, 0), 600);
+  assert.equal(filas.reduce((s, f) => s + f.extra_triples_min, 0), 120);
+});
+
+test('jornada de 16 h: pasa las 12 h diarias y las 4 h extra del día', () => {
+  const emp = empleadoDirecto('RF4', turnoDirecto('Chofer 16', '06:00', 9, 60, '1111100'));
+  marca(emp.id, 'entrada', '2026-11-24', '06:00'); marca(emp.id, 'salida', '2026-11-24', '23:00');
+  const [x] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-24', hasta: '2026-11-24' });
+  assert.equal(x.minutos, 960);
+  assert.equal(x.extra_min, 480);
+  assert.ok(x.incidencias.includes('mas_12h'));
+  assert.ok(x.incidencias.includes('extra_mas_4h'));
 });
 
 test('domingo de descanso trabajado: no son horas ordinarias y genera prima dominical', () => {
