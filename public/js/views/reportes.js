@@ -135,7 +135,7 @@ export async function mostrar(raiz, { estado }) {
     const dobles = suma('extra_dobles_min');
     const triples = suma('extra_triples_min');
     const descansoTrab = suma('descanso_laborado_min');
-    const domingos = new Set(filas.filter((x) => x.domingo).map((x) => x.fecha)).size;
+    const domingos = new Set(filas.filter((x) => x.prima_dominical).map((x) => x.fecha)).size;
     const fueraLey = suma('extra_fuera_ley_min');
     const mas12 = new Set(filas.filter((x) => x.incidencias.includes('mas_12h')).map((x) => x.fecha)).size;
     const p = d.patron || {};
@@ -163,7 +163,7 @@ export async function mostrar(raiz, { estado }) {
           <div><b class="num">${horas(dobles)}</b><span>horas extra dobles</span></div>
           <div><b class="num">${horas(triples)}</b><span>horas extra triples</span></div>
           ${descansoTrab ? html`<div><b class="num">${horas(descansoTrab)}</b><span>en días de descanso</span></div>` : ''}
-          ${domingos ? html`<div><b class="num">${domingos}</b><span>domingos trabajados</span></div>` : ''}
+          ${domingos ? html`<div><b class="num">${domingos}</b><span>domingos con prima dominical</span></div>` : ''}
           ${fueraLey ? html`<div><b class="num">${horas(fueraLey)}</b><span>extra sobre el máximo legal</span></div>` : ''}
           ${mas12 ? html`<div><b class="num">${mas12}</b><span>días de más de 12 h</span></div>` : ''}
           <div><b class="num">${new Set(filas.filter((x) => x.tramos?.length).map((x) => x.fecha)).size}</b><span>días trabajados</span></div>
@@ -183,7 +183,7 @@ export async function mostrar(raiz, { estado }) {
             <td class="num">${x.extra_triples_min ? horas(x.extra_triples_min) : '—'}</td>
             <td>${x.incidencias.length ? x.incidencias.map((i) => (i.startsWith('justificada:') ? `Justificada (${nombreJustificacion(i.split(':')[1])})` : NOMBRES_INC[i])).join(', ') : 'Ninguna'}</td>
           </tr>`)}</tbody></table></div>` : vacio('Sin registros en el periodo.')}
-        <p class="ficha-nota">Horas ordinarias y extra según el horario asignado; el descanso (comida) no cuenta como jornada. Por semana (lunes a domingo): las horas ordinarias que pasan de la jornada máxima del año (48 h en 2026, 46 en 2027, 44 en 2028, 42 en 2029 y 40 desde 2030) cuentan como extra; de las horas extra, las primeras se pagan dobles (9 en 2026 y 2027, 10 en 2028, 11 en 2029 y 12 desde 2030) y hasta 4 más, triples; lo que pasa de ahí excede el máximo legal (arts. 59, 66 y 68 LFT y transitorios del decreto del 1 de mayo de 2026). La jornada ordinaria más la extra no puede pasar de 12 h en un día. Las horas trabajadas en un día de descanso, hasta la duración de la jornada normal, se pagan aparte (art. 73) y lo que pasa de ahí cuenta como extra. Un domingo trabajado genera prima dominical (art. 71). Las horas tachadas son el valor original de un registro corregido. El detalle de cada corrección (quién la pidió, quién la autorizó y el motivo) está en el reporte de correcciones realizadas. Los registros originales no pueden borrarse ni modificarse.</p>
+        <p class="ficha-nota">Horas ordinarias y extra según el horario asignado; el descanso (comida) no cuenta como jornada. Por semana (lunes a domingo): las horas ordinarias que pasan de la jornada máxima del año (48 h en 2026, 46 en 2027, 44 en 2028, 42 en 2029 y 40 desde 2030) cuentan como extra; de las horas extra, las primeras se pagan dobles (9 en 2026 y 2027, 10 en 2028, 11 en 2029 y 12 desde 2030) y hasta 4 más, triples; lo que pasa de ahí excede el máximo legal (arts. 59, 66 y 68 LFT y transitorios del decreto del 1 de mayo de 2026). La jornada ordinaria más la extra no puede pasar de 12 h en un día. Las horas trabajadas en un día de descanso, hasta la duración de la jornada normal, se pagan al doble, además del salario que corresponde por el descanso (art. 73), y lo que pasa de ahí cuenta como extra. El domingo trabajado como día normal genera prima dominical de al menos 25 % (art. 71); si el domingo era su día de descanso, se paga como descanso trabajado y no se marca la prima, aunque la empresa puede pagarla también si así lo decide. Las horas tachadas son el valor original de un registro corregido. El detalle de cada corrección (quién la pidió, quién la autorizó y el motivo) está en el reporte de correcciones realizadas. Los registros originales no pueden borrarse ni modificarse.</p>
         <footer class="firmas"><div><span></span>Firma del trabajador</div><div><span></span>Firma de Recursos Humanos</div></footer>
       </article>`);
   }
@@ -191,7 +191,7 @@ export async function mostrar(raiz, { estado }) {
   function pintarResumen(d) {
     montar(res, html`${encabezadoImpresion(TIPOS.resumen)}
       ${d.resumen.length ? html`<div class="tabla-cont"><table class="tabla compacta">
-        <thead><tr><th>Trabajador</th><th>${etiqueta}</th><th>Días prog.</th><th>Días trab.</th><th>Trabajado</th><th>Ordinarias</th><th>Extra dobles</th><th>Extra triples</th><th>Sobre el máximo legal</th><th>Días de más de 12 h</th><th>Días de descanso trab.</th><th>Domingos</th><th>Retardos</th><th>Faltas</th><th>Justif.</th><th>Omisiones</th><th>Fuera de zona</th><th>Excedidas</th></tr></thead>
+        <thead><tr><th>Trabajador</th><th>${etiqueta}</th><th>Días prog.</th><th>Días trab.</th><th>Trabajado</th><th>Ordinarias</th><th>Extra dobles</th><th>Extra triples</th><th>Sobre el máximo legal</th><th>Días de más de 12 h</th><th>Días de descanso trab.</th><th>Domingos con prima</th><th>Retardos</th><th>Faltas</th><th>Justif.</th><th>Omisiones</th><th>Fuera de zona</th><th>Excedidas</th></tr></thead>
         <tbody>${d.resumen.map((x) => html`<tr>
           <td><b>${x.nombre}</b><small>${x.numero}${x.puesto ? `, ${x.puesto}` : ''}</small></td><td>${x.centro || '—'}</td>
           <td class="num">${x.dias_programados}</td><td class="num">${x.dias_trabajados}</td><td class="num">${horas(x.minutos)}</td><td class="num">${horas(x.minutos_ordinarios)}</td>
@@ -200,7 +200,7 @@ export async function mostrar(raiz, { estado }) {
           <td class="num ${x.minutos_extra_sobre_maximo ? 'rojo-txt' : ''}">${horas(x.minutos_extra_sobre_maximo)}</td>
           <td class="num ${x.dias_mas_12h ? 'rojo-txt' : ''}">${x.dias_mas_12h}</td>
           <td class="num">${x.dias_descanso_trabajados}${x.minutos_descanso_trabajado ? html`<small>${horas(x.minutos_descanso_trabajado)}</small>` : ''}</td>
-          <td class="num">${x.domingos_trabajados}</td>
+          <td class="num">${x.domingos_prima}</td>
           <td class="num ${x.retardos ? 'ambar-txt' : ''}">${x.retardos}</td><td class="num ${x.faltas ? 'rojo-txt' : ''}">${x.faltas}</td>
           <td class="num">${x.justificadas}</td><td class="num ${x.omisiones ? 'rojo-txt' : ''}">${x.omisiones}</td>
           <td class="num ${x.fuera_zona ? 'ambar-txt' : ''}">${x.fuera_zona}</td><td class="num ${x.excedidas ? 'rojo-txt' : ''}">${x.excedidas}</td>

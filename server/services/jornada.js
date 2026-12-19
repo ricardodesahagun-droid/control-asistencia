@@ -152,7 +152,7 @@ export function cargarProgramacion(db, ids) {
  * Calcula el detalle diario por empleado. Una jornada puede tener varios tramos (salida a comer y regreso,
  * turno partido): se agrupan en una sola fila con el tiempo trabajado, el descanso y las horas ordinarias y extra.
  * @returns filas { empleado_id, fecha, programado, horario, entrada, salida, tramos[], minutos, descanso_min,
- *   ordinarias_min, extra_min, extra_dobles_min, extra_triples_min, extra_semanal_min, extra_fuera_ley_min, descanso_laborado_min, domingo, retardo_min, incidencias[], estado, ... }
+ *   ordinarias_min, extra_min, extra_dobles_min, extra_triples_min, extra_semanal_min, extra_fuera_ley_min, descanso_laborado_min, prima_dominical, retardo_min, incidencias[], estado, ... }
  */
 export function calcularJornadas(db, { empresa, empleados, desde: desdePedido, hasta, ahora = new Date() }) {
   // Las horas extra se separan en dobles y triples por semana (lunes a domingo): se calcula desde el lunes
@@ -384,9 +384,10 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
   }
   if (minutos != null && minutos > limiteMin) inc.push('jornada_excedida');
   if (!programado && vistas.length) inc.push(descansoSegunTurno ? 'descanso_laborado' : 'no_programado');
-  // Art. 71 LFT: quien trabaja en domingo recibe prima dominical (25 % mínimo del salario de ese día)
-  const domingo = diaSemana(fecha) === 6 && vistas.length > 0;
-  if (domingo) inc.push('domingo');
+  // Art. 71 LFT: prima dominical (25 % mínimo) para quien trabaja el domingo como día normal. Si el domingo era su descanso,
+  // se paga según el art. 73 (doble, además del salario del descanso) y no genera la prima (tesis, registros 215695 y 198941).
+  const primaDominical = diaSemana(fecha) === 6 && vistas.length > 0 && !descansoSegunTurno;
+  if (primaDominical) inc.push('domingo');
   if (checadas.some((c) => c.corregida)) inc.push('corregida');
   if (checadas.some((c) => c.contingencia)) inc.push('contingencia');
   if (estado === 'ok' && inc.some((i) => ['falta', 'omision_entrada', 'omision_salida'].includes(i))) estado = 'incompleta';
@@ -412,7 +413,7 @@ function construirFila({ emp, fecha, turno, inicio, fin, tramos, justificacion, 
     descanso_programado: descansoProgramado,
     ordinarias_min: minutos == null ? null : minutos - extra - descansoLaborado,
     descanso_laborado_min: descansoLaborado,
-    domingo,
+    prima_dominical: primaDominical,
     extra_dobles_min: 0,
     extra_triples_min: 0,
     extra_semanal_min: 0,

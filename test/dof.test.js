@@ -163,7 +163,7 @@ test('jornada de 16 h: pasa las 12 h diarias y las 4 h extra del día', () => {
   assert.ok(x.incidencias.includes('extra_mas_4h'));
 });
 
-test('domingo de descanso trabajado: no son horas ordinarias y genera prima dominical', () => {
+test('domingo de descanso trabajado: no son horas ordinarias y se paga como descanso, sin prima dominical', () => {
   const emp = empleadoDirecto('HX2', turnoDirecto('Chofer L a V b', '09:00', 9, 60, '1111100'));
   marca(emp.id, 'entrada', '2026-11-22', '07:00'); marca(emp.id, 'salida', '2026-11-22', '19:00');
   const [x] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-22', hasta: '2026-11-22' });
@@ -171,8 +171,8 @@ test('domingo de descanso trabajado: no son horas ordinarias y genera prima domi
   assert.equal(x.descanso_laborado_min, 480, 'hasta la jornada normal (8 h) es descanso trabajado');
   assert.equal(x.extra_min, 180, 'lo que pasa de la jornada normal es extra');
   assert.equal(x.ordinarias_min, 0);
-  assert.equal(x.domingo, true);
-  assert.ok(x.incidencias.includes('descanso_laborado') && x.incidencias.includes('domingo'));
+  assert.equal(x.prima_dominical, false);
+  assert.ok(x.incidencias.includes('descanso_laborado') && !x.incidencias.includes('domingo'));
   assert.ok(!x.incidencias.includes('no_programado'));
 });
 
@@ -182,7 +182,15 @@ test('domingo dentro del turno: horas ordinarias, pero con prima dominical', () 
   const [x] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-22', hasta: '2026-11-22' });
   assert.equal(x.ordinarias_min, 480);
   assert.equal(x.descanso_laborado_min, 0);
-  assert.equal(x.domingo, true);
+  assert.equal(x.prima_dominical, true);
+  assert.ok(x.incidencias.includes('domingo'));
+});
+
+test('domingo trabajado sin turno asignado: se marca la prima dominical', () => {
+  const emp = empleadoDirecto('HX5', null);
+  marca(emp.id, 'entrada', '2026-11-22', '09:00'); marca(emp.id, 'salida', '2026-11-22', '17:00');
+  const [x] = calcularJornadas(bd(), { empresa: empresaDe(), empleados: [emp], desde: '2026-11-22', hasta: '2026-11-22' });
+  assert.equal(x.prima_dominical, true);
 });
 
 test('segunda jornada el mismo día en que ya trabajó su turno: todo es tiempo extra', () => {

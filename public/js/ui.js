@@ -147,7 +147,7 @@ export const NOMBRES_INC = {
   retardo: 'Retardo', falta: 'Falta', omision_entrada: 'Sin entrada', omision_salida: 'Sin salida',
   fuera_geocerca: 'Fuera de zona', horas_extra: 'Horas extra', jornada_excedida: 'Jornada excedida',
   no_programado: 'No programado', corregida: 'Corregido', contingencia: 'Sin conexión',
-  sin_ubicacion: 'Sin ubicación', descanso_laborado: 'Descanso trabajado', domingo: 'Domingo',
+  sin_ubicacion: 'Sin ubicación', descanso_laborado: 'Descanso trabajado', domingo: 'Prima dominical',
   mas_12h: 'Más de 12 h', extra_mas_4h: 'Más de 4 h extra', extra_mas_4_dias: 'Extra en más de 4 días', extra_excede_semana: 'Pasa el máximo de extra',
 };
 const CLASE_INC = {

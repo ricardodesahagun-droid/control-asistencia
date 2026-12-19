@@ -1,7 +1,7 @@
 // Service worker: guarda la interfaz para que abra rápido y también sin conexión. Los datos (API) SIEMPRE van a la red.
 // Sin conexión, la pantalla de checar guarda el registro en el celular con su hora y lo envía al volver la señal
 // (registro alternativo); el servidor lo recibe marcado como "sin conexión".
-const VERSION = 'asistencia-v1.9.1';
+const VERSION = 'asistencia-v1.9.2';
 const VISTAS = ['bitacora', 'centros', 'checar', 'comun', 'configuracion', 'correcciones', 'cuenta', 'documentos', 'empleados',
   'historial', 'incidencias', 'login', 'mapa', 'reportes', 'setup', 'tablero', 'turnos'];
 // Todos los módulos que carga app.js: si faltara uno, la aplicación no abriría sin conexión.
