@@ -35,6 +35,7 @@
     "respaldo": "node scripts/respaldo.js",
     "descifrar": "node scripts/descifrar-respaldo.js",
     "verificar": "node scripts/verificar-integridad.js",
+    "sitio": "node scripts/servir-sitio.js",
     "test": "node --test"
   },
   "dependencies": {

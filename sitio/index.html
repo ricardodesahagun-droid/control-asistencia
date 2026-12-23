@@ -80,6 +80,8 @@ p { margin: 0 0 1em; max-width: var(--medida); }
 .boton-hueco:hover { background: var(--blanco); }
 .boton-wa { background: var(--verde); border-color: var(--verde); color: var(--blanco); }
 .boton-wa:hover { background: #115c3c; border-color: #115c3c; }
+.boton-claro, .oscuro .boton-claro { background: var(--blanco); border-color: var(--blanco); color: var(--tinta); text-decoration: none; }
+.boton-claro:hover { background: #dfe6ec; border-color: #dfe6ec; }
 .boton svg { width: 1.25rem; height: 1.25rem; flex: none; }
 
 /* Portada */
@@ -139,6 +141,8 @@ p { margin: 0 0 1em; max-width: var(--medida); }
 .aclaraciones { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 4rem; margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid #2d3b49; }
 .aclaraciones h3 { color: var(--blanco); margin-bottom: .6rem; }
 .aclaraciones p { font-size: 1rem; }
+.oscuro .botones { margin-top: 2.5rem; }
+.oscuro .nota-diagnostico { font-size: 1rem; margin-top: .9rem; }
 
 /* Qué hace */
 .funcion { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; margin-top: 4.5rem; }
@@ -267,6 +271,7 @@ p { margin: 0 0 1em; max-width: var(--medida); }
   <a class="firma" href="#"><img src="icono.svg" alt="">Jornada Libre</a>
   <nav aria-label="Secciones">
     <a href="#fechas">¿Desde cuándo?</a>
+    <a href="diagnostico/">Diagnóstico</a>
     <a href="#por-que">¿Por qué así?</a>
     <a href="#costos">Costos</a>
     <a href="#instalar">Instalar</a>
@@ -349,6 +354,10 @@ p { margin: 0 0 1em; max-width: var(--medida); }
         <p>Fecha, hora de entrada y de salida, descansos, horas ordinarias y extra, e incidencias. De la empresa, su razón social y RFC o registro patronal; de cada persona, nombre, CURP y puesto. Se conserva durante la relación laboral y un año después. <a href="https://dof.gob.mx/nota_detalle.php?codigo=5807804&amp;fecha=16/12/2026">Lee el texto en el DOF</a>.</p>
       </div>
     </div>
+    <div class="botones">
+      <a class="boton boton-claro" href="diagnostico/">Haz tu diagnóstico gratis</a>
+    </div>
+    <p class="nota-diagnostico">Desde cuándo te toca en cada centro de trabajo y cuánto te cuestan tus horarios con el nuevo límite semanal. Sin registro.</p>
   </div>
 </section>
 
@@ -614,6 +623,7 @@ Lee la guía de instalación en https://raw.githubusercontent.com/ricardodesahag
     </div>
     <ul>
       <li><a href="https://demo.jornadalibre.tech">Demo</a></li>
+      <li><a href="diagnostico/">Diagnóstico de la reforma</a></li>
       <li><a href="https://github.com/ricardodesahagun-droid/control-asistencia">Código en GitHub</a></li>
       <li><a href="https://github.com/ricardodesahagun-droid/control-asistencia/blob/main/docs/INSTALACION.md">Guía de instalación</a></li>
       <li><a href="https://wa.me/525653481370">WhatsApp: 56 5348 1370</a></li>
