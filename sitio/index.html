@@ -164,6 +164,12 @@ p { margin: 0 0 1em; max-width: var(--medida); }
 .demo dt { font-weight: 700; }
 .demo dd { margin: 0; color: var(--tinta-2); }
 
+/* Kit */
+.kit .precio { font: 780 2.1rem/1 var(--titular); margin: 1.75rem 0 0; }
+.kit .precio small { font: 400 1rem/1.4 var(--texto); color: var(--tinta-2); }
+.kit .botones { margin-top: 1.25rem; }
+.kit .letra-chica { margin-top: 1.25rem; }
+
 /* Comparación */
 .comparar { margin-top: 3rem; width: 100%; border-collapse: collapse; font-size: 1rem; }
 .comparar th, .comparar td { text-align: left; vertical-align: top; padding: 1.1rem 1.5rem 1.1rem 0; border-top: 1px solid var(--linea); }
@@ -272,6 +278,7 @@ p { margin: 0 0 1em; max-width: var(--medida); }
   <nav aria-label="Secciones">
     <a href="#fechas">¿Desde cuándo?</a>
     <a href="diagnostico/">Diagnóstico</a>
+    <a href="#kit">Kit</a>
     <a href="#por-que">¿Por qué así?</a>
     <a href="#costos">Costos</a>
     <a href="#instalar">Instalar</a>
@@ -358,6 +365,26 @@ p { margin: 0 0 1em; max-width: var(--medida); }
       <a class="boton boton-claro" href="diagnostico/">Haz tu diagnóstico gratis</a>
     </div>
     <p class="nota-diagnostico">Desde cuándo te toca en cada centro de trabajo y cuánto te cuestan tus horarios con el nuevo límite semanal. Sin registro.</p>
+  </div>
+</section>
+
+<section class="seccion demo kit" id="kit">
+  <div class="marco">
+    <div>
+      <h2>Kit para preparar la jornada de 46 horas.</h2>
+      <p class="entrada" style="margin-top: 1.25rem">Desde el 1 de enero de 2027 el límite baja a 46 horas a la semana. El kit reúne los archivos para revisar tus horarios y preparar tus documentos.</p>
+      <p class="precio">$490 <small>MXN</small></p>
+      <div class="botones">
+        <a class="boton boton-lleno" href="https://pay.hotmart.com/M109159614L?off=upvkkpqk" target="_blank" rel="noopener">Obtener el kit completo</a>
+      </div>
+      <p class="letra-chica">Pago seguro con Hotmart. Es opcional: el sistema y el diagnóstico son gratis. Material de apoyo, no sustituye asesoría legal. <a href="diagnostico/privacidad.html">Aviso de privacidad</a></p>
+    </div>
+    <dl>
+      <dt>Excel</dt><dd>Diagnóstico por centro de trabajo y calculadora de horas extra y su costo, de 2026 a 2030.</dd>
+      <dt>5 formatos</dt><dd>En Word, como plantilla de referencia: política interna, aviso al personal, convenio de horario, acta de implementación y checklist.</dd>
+      <dt>Checklist</dt><dd>26 puntos para revisar qué evidencia te falta reunir. También viene en PDF.</dd>
+      <dt>Guía rápida</dt><dd>3 páginas: qué cambia, qué hacer y errores comunes.</dd>
+    </dl>
   </div>
 </section>
 
@@ -624,6 +651,7 @@ Lee la guía de instalación en https://raw.githubusercontent.com/ricardodesahag
     <ul>
       <li><a href="https://demo.jornadalibre.tech">Demo</a></li>
       <li><a href="diagnostico/">Diagnóstico de la reforma</a></li>
+      <li><a href="#kit">Kit para la jornada de 46 horas</a></li>
       <li><a href="https://github.com/ricardodesahagun-droid/control-asistencia">Código en GitHub</a></li>
       <li><a href="https://github.com/ricardodesahagun-droid/control-asistencia/blob/main/docs/INSTALACION.md">Guía de instalación</a></li>
       <li><a href="https://wa.me/525653481370">WhatsApp: 56 5348 1370</a></li>

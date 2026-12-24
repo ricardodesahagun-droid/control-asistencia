@@ -225,3 +225,12 @@ test('botón de compra del kit en la página', () => {
   assert.ok(!html.includes('Avísame cuando salga el kit'));
   assert.ok(html.includes('id="kit-dudas"'));
 });
+
+test('sección del kit en la portada', () => {
+  const html = fs.readFileSync(new URL('../sitio/index.html', import.meta.url), 'utf8');
+  const seccion = html.match(/<section [^>]*id="kit">[\s\S]*?<\/section>/)?.[0];
+  assert.ok(seccion, 'falta la sección del kit');
+  assert.match(seccion, /<a [^>]*href="https:\/\/pay\.hotmart\.com\/M109159614L\?off=upvkkpqk" target="_blank" rel="noopener">/);
+  assert.ok(seccion.includes('$490'));
+  assert.ok(seccion.includes('no sustituye asesoría legal'));
+});
