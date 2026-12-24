@@ -318,10 +318,6 @@ function irA(paso, enfocar = true) {
   }
 }
 
-function actualizarKit() {
-  $('#kit-boton').href = enlaceKit({ nombre: $('#kit-nombre').value, empresa: $('#kit-empresa').value });
-}
-
 /* ---------- Eventos ---------- */
 
 document.addEventListener('click', (ev) => {
@@ -378,12 +374,11 @@ document.addEventListener('input', (ev) => {
     estado.puestos.forEach(actualizarPuesto); guardar();
     return;
   }
-  if (t.id === 'kit-nombre' || t.id === 'kit-empresa') actualizarKit();
 });
 
 pintarAclaracion();
 pintarCentros();
 pintarAnios();
 pintarPuestos();
-actualizarKit();
+$('#kit-dudas').href = enlaceKit();
 irA(estado.paso, false);

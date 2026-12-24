@@ -173,18 +173,12 @@ export function totales(resultados) {
   return t;
 }
 
-/** Mensaje de WhatsApp para «Avísame cuando salga el kit» (nombre y empresa son opcionales) */
-export function mensajeKit({ nombre = '', empresa = '' } = {}) {
-  const n = String(nombre).trim();
-  const e = String(empresa).trim();
-  let quien = '';
-  if (n && e) quien = ` Soy ${n}, de ${e}.`;
-  else if (n) quien = ` Soy ${n}.`;
-  else if (e) quien = ` Escribo de ${e}.`;
-  return `Hola.${quien} Hice el diagnóstico de la reforma de jornada laboral en jornadalibre.tech. Avísame cuando salga el kit.`;
+/** Mensaje de WhatsApp para dudas sobre el kit */
+export function mensajeKit() {
+  return 'Hola. Hice el diagnóstico de la reforma de jornada laboral en jornadalibre.tech y tengo una duda sobre el kit.';
 }
 
 export const WHATSAPP = '525653481370';
-export function enlaceKit(datos) {
-  return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensajeKit(datos))}`;
+export function enlaceKit() {
+  return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensajeKit())}`;
 }

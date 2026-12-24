@@ -206,13 +206,22 @@ test('totales de varios puestos', () => {
   assert.equal(t.sin_salario, 1);
 });
 
-test('mensaje de WhatsApp del kit', () => {
-  assert.equal(mensajeKit({ nombre: ' Ana ', empresa: 'Textiles Sur' }),
-    'Hola. Soy Ana, de Textiles Sur. Hice el diagnóstico de la reforma de jornada laboral en jornadalibre.tech. Avísame cuando salga el kit.');
-  assert.match(mensajeKit({ nombre: 'Ana' }), /^Hola\. Soy Ana\. Hice/);
-  assert.match(mensajeKit({ empresa: 'Textiles Sur' }), /^Hola\. Escribo de Textiles Sur\. Hice/);
-  assert.match(mensajeKit(), /^Hola\. Hice el diagnóstico/);
-  const url = enlaceKit({ nombre: 'José & Cía', empresa: '' });
+test('mensaje de WhatsApp para dudas del kit', () => {
+  assert.equal(mensajeKit(),
+    'Hola. Hice el diagnóstico de la reforma de jornada laboral en jornadalibre.tech y tengo una duda sobre el kit.');
+  const url = enlaceKit();
   assert.ok(url.startsWith('https://wa.me/525653481370?text='));
-  assert.equal(decodeURIComponent(url.split('text=')[1]), mensajeKit({ nombre: 'José & Cía' }));
+  assert.equal(decodeURIComponent(url.split('text=')[1]), mensajeKit());
+});
+
+test('botón de compra del kit en la página', () => {
+  const html = fs.readFileSync(new URL('../sitio/diagnostico/index.html', import.meta.url), 'utf8');
+  const boton = html.match(/<a [^>]*href="https:\/\/pay\.hotmart\.com\/M109159614L\?off=upvkkpqk"[^>]*>(.*?)<\/a>/);
+  assert.ok(boton, 'falta el enlace de Hotmart');
+  assert.match(boton[0], /target="_blank"/);
+  assert.match(boton[0], /rel="noopener"/);
+  assert.equal(boton[1].replace(/<[^>]+>/g, '').trim(), 'Obtener el kit completo – $490');
+  assert.ok(html.includes('Excel, 5 formatos en Word, checklist y guía. Pago seguro con Hotmart.'));
+  assert.ok(!html.includes('Avísame cuando salga el kit'));
+  assert.ok(html.includes('id="kit-dudas"'));
 });

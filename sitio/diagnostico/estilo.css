@@ -175,8 +175,11 @@ legend { font-size: .95rem; font-weight: 700; padding: 0; margin-bottom: .4rem; 
 .cierre { margin-top: 3rem; padding-top: 2rem; border-top: 3px solid var(--tinta); }
 .cierre h2 { margin-bottom: .75rem; }
 .kit { margin-top: 2.5rem; background: var(--blanco); border: 1px solid var(--linea); border-left: 6px solid var(--verde); border-radius: .5rem; padding: 1.25rem; }
-.kit .campos { margin-top: 1rem; }
 .kit .botones { align-items: center; margin-top: 1.25rem; }
+.nota-kit { font-size: .85rem; color: var(--tinta-2); margin-top: .5rem; }
+.kit-dudas { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--linea); }
+.precio { white-space: nowrap; }
+.boton-chico { min-height: 0; padding: .55rem 1rem; font-size: .95rem; }
 
 /* Pie */
 .pie { background: var(--tinta); color: #b9c4cf; padding-block: 2.5rem; font-size: .95rem; }
